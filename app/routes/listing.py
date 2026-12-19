@@ -11,6 +11,7 @@ from app.forms import ListingForm, ListingSourceForm
 from app.models import Listing, ListingImage, ListingSource, LISTING_STATUSES
 from app.utils import require_role, validate_image_file, delete_uploaded_images, paginate_query
 from app.utils.craigslist import CraigslistError, search_craigslist
+from app.utils.ebay import EbayError, search_ebay
 from app.utils.jira import JiraError, add_comment, document_to_text, get_issue
 
 # Create a blueprint for listing routes
@@ -237,19 +238,28 @@ def delete_all_sources(listing_id):
 @login_required
 @require_role('inventory')
 def research(listing_id):
-    """Search Craigslist for comparables via AJAX. Can take a minute or more."""
+    """Search Craigslist or eBay for comparables via AJAX. Craigslist can take a minute or more."""
     listing = db.session.get(Listing, listing_id)
     if not listing:
         return jsonify({'success': False, 'error': 'Listing not found'}), 404
+    site = request.form.get('site') or 'craigslist'
+    if site not in ('craigslist', 'ebay'):
+        return jsonify({'success': False, 'error': 'Unknown site to search'}), 400
     if listing.status == 'researching':
         return jsonify({'success': False, 'error': 'Research is already running for this listing'}), 409
+
+    # An empty box means the title, which the box shows as its placeholder
+    query = request.form.get('query', '').strip()[:200] or listing.title
 
     previous_status = listing.status
     listing.status = 'researching'
     db.session.commit()
 
     try:
-        results = search_craigslist(listing.title, region=current_app.config['CRAIGSLIST_REGION'])
+        if site == 'ebay':
+            results = search_ebay(query)
+        else:
+            results = search_craigslist(query, region=current_app.config['CRAIGSLIST_REGION'])
         added = save_results(listing, results)
         # Assigned directly, so going back to listed or sold keeps the original dates
         listing.status = 'ready' if previous_status == 'draft' else previous_status
@@ -258,7 +268,7 @@ def research(listing_id):
         db.session.rollback()
         listing.status = previous_status
         db.session.commit()
-        if isinstance(e, CraigslistError):
+        if isinstance(e, (CraigslistError, EbayError)):
             return jsonify({'success': False, 'error': str(e)}), 502
         current_app.logger.exception('Research failed')
         return jsonify({'success': False, 'error': 'Research failed. Please try again.'}), 500

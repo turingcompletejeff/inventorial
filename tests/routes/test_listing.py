@@ -9,6 +9,7 @@ from PIL import Image
 
 from app.models import Listing, ListingImage, ListingSource
 from app.utils.craigslist import CraigslistError
+from app.utils.ebay import EbayError
 from app.utils.jira import JiraError
 
 RESULT = {'title': 'Other chair', 'url': 'https://example.com/a', 'price': 40.0, 'location': None, 'posted_date': None}
@@ -159,6 +160,36 @@ class TestResearch:
         assert listing.status == after
         assert listing.listed_at is None
         assert listing.suggested_price == Decimal('40')
+
+    @pytest.mark.parametrize('data, searched', [({}, None), ({'query': '  '}, None),
+                                                ({'query': ' oak rocker '}, 'oak rocker')])
+    def test_query_defaults_to_title(self, inventory_client, listing, data, searched):
+        with patch('app.routes.listing.search_craigslist', return_value=[]) as search:
+            inventory_client.post(f'/listings/{listing.id}/research', data=data)
+        assert search.call_args.args[0] == (searched or listing.title)
+
+    def test_ebay_search(self, inventory_client, listing):
+        with patch('app.routes.listing.search_ebay', return_value=[RESULT]) as ebay, \
+             patch('app.routes.listing.search_craigslist') as craigslist:
+            response = inventory_client.post(f'/listings/{listing.id}/research', data={'site': 'ebay', 'query': 'rocker'})
+        assert response.json['added'] == 1
+        ebay.assert_called_once_with('rocker')
+        craigslist.assert_not_called()
+
+    def test_unknown_site_rejected(self, inventory_client, listing):
+        assert inventory_client.post(f'/listings/{listing.id}/research', data={'site': 'etsy'}).status_code == 400
+        assert listing.status == 'ready'
+
+    def test_ebay_error_is_shown(self, inventory_client, listing):
+        with patch('app.routes.listing.search_ebay', side_effect=EbayError('eBay is not configured.')):
+            response = inventory_client.post(f'/listings/{listing.id}/research', data={'site': 'ebay'})
+        assert response.status_code == 502 and response.json['error'] == 'eBay is not configured.'
+        assert listing.status == 'ready'
+
+    def test_page_has_search_buttons(self, inventory_client, listing):
+        page = inventory_client.get(f'/listings/{listing.id}').data.decode()
+        assert 'placeholder="Oak chair"' in page
+        assert 'data-site="ebay"' in page and 'facebook.com/marketplace/search' in page
 
     @pytest.mark.parametrize('error, code', [(CraigslistError('down'), 502), (RuntimeError('bug'), 500)])
     def test_failure_restores_status(self, inventory_client, listing, error, code):

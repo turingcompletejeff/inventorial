@@ -27,6 +27,11 @@ services:
       - JIRA_TIMEOUT=${JIRA_TIMEOUT:-}
       - JIRA_WRITE_BACK=${JIRA_WRITE_BACK:-}
       - CRAIGSLIST_REGION=${CRAIGSLIST_REGION:-}
+      - EBAY_CLIENT_ID=${EBAY_CLIENT_ID:-}
+      - EBAY_CLIENT_SECRET=${EBAY_CLIENT_SECRET:-}
+      - EBAY_ENV=${EBAY_ENV:-}
+      - EBAY_MARKETPLACE=${EBAY_MARKETPLACE:-}
+      - EBAY_TIMEOUT=${EBAY_TIMEOUT:-}
     volumes:
       # Mount uploads directory to persist user uploads
       - ./uploads:/app/uploads
