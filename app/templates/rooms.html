@@ -15,6 +15,12 @@
     </div>
     <div class="form-actions">
         <button type="button" class="clicky-primary view-only" id="edit-rooms">Edit rooms</button>
+        <label class="grid-size edit-only" title="Grid size in dots. You can also drag the grid's bottom right corner.">
+            Grid
+            <input type="number" class="form__field" id="grid-columns" min="5" max="{{ max_columns }}" aria-label="Grid width">
+            &times;
+            <input type="number" class="form__field" id="grid-rows" min="5" max="{{ max_rows }}" aria-label="Grid height">
+        </label>
         <button type="button" class="clicky-secondary edit-only" id="draw-mode" aria-pressed="false">Draw inside</button>
         <button type="button" class="clicky-secondary edit-only" id="cancel-rooms">Cancel</button>
         <button type="button" class="clicky-success edit-only" id="save-rooms">Save</button>
@@ -24,12 +30,15 @@
 <div class="rooms-layout">
     <div class="panel rooms-grid">
         <p class="rooms-hint edit-only">Drag on an empty part of the grid to draw a room. Drag a rectangle to move it, and the
-            corner handle to resize it. To draw a space inside one, hold Shift or turn on Draw inside. Nothing is saved
+            corner handle to resize it. To draw a space inside one, hold Shift or turn on Draw inside. Drag
+            the grid's bottom right corner to resize it. Nothing is saved
             until you press Save.</p>
         <div class="rooms-scroll">
             <canvas id="rooms-canvas" tabindex="0"
                     data-editing="{{ editing|tojson }}"
-                    data-columns="{{ columns }}" data-rows="{{ rows }}" data-selected="{{ selected or '' }}"
+                    data-columns="{{ columns }}" data-rows="{{ rows }}"
+                    data-max-columns="{{ max_columns }}" data-max-rows="{{ max_rows }}"
+                    data-grid-saved="{{ (current_user.rooms_columns is not none)|tojson }}" data-selected="{{ selected or '' }}"
                     data-layout-url="{{ url_for('bucket.save_layout') }}"
                     data-listing-url="{{ url_for('listing.list_listings') }}"
                     data-new-listing-url="{{ url_for('listing.new_listing') }}"></canvas>

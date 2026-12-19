@@ -12,6 +12,18 @@
   min-width: 0;
 }
 
+.grid-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bg);
+}
+
+.grid-size input {
+  width: 4.5em;
+  padding: 6px;
+}
+
 .rooms-hint {
   margin: 0 0 10px;
   color: var(--text-muted);

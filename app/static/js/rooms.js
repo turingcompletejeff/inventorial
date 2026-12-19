@@ -9,8 +9,10 @@ $(function() {
   const $canvas = $("#rooms-canvas");
   const canvas = $canvas[0];
   const ctx = canvas.getContext("2d");
-  const columns = $canvas.data("columns");
-  const rows = $canvas.data("rows");
+  const maxColumns = $canvas.data("max-columns");
+  const maxRows = $canvas.data("max-rows");
+  let columns = $canvas.data("columns");  // the grid size, saved for each user
+  let rows = $canvas.data("rows");
   const layoutUrl = $canvas.data("layout-url");
   const listingUrl = $canvas.data("listing-url");
 
@@ -20,13 +22,43 @@ $(function() {
   let drawInside = false;
   let drag = null;  // {type: "draw" | "move" | "resize", ...}
 
-  // Sharp lines on high density screens
   const ratio = window.devicePixelRatio || 1;
-  canvas.width = columns * CELL * ratio;
-  canvas.height = rows * CELL * ratio;
-  canvas.style.width = columns * CELL + "px";
-  canvas.style.height = rows * CELL + "px";
-  ctx.scale(ratio, ratio);
+  const GRIP = 12;  // room in pixels past the grid for the grid's resize grip
+
+  // Editing shows the whole grid. Viewing only needs room for the rooms, so the page
+  // only scrolls when they don't fit.
+  function sizeCanvas() {
+    let width, height;
+    if (editing) {
+      width = columns * CELL + GRIP;
+      height = rows * CELL + GRIP;
+    } else {
+      width = (Math.max(0, ...data.buckets.map(b => b.x + b.width)) + 1) * CELL;
+      height = (Math.max(0, ...data.buckets.map(b => b.y + b.height)) + 1) * CELL;
+    }
+    canvas.width = width * ratio;  // sharp lines on high density screens
+    canvas.height = height * ratio;
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+
+  // The grid can't shrink past the rooms on it
+  function minGrid() {
+    return {
+      columns: Math.max(5, ...data.buckets.map(b => b.x + b.width)),
+      rows: Math.max(5, ...data.buckets.map(b => b.y + b.height)),
+    };
+  }
+
+  function setGrid(newColumns, newRows) {
+    const min = minGrid();
+    columns = clamp(Math.round(newColumns) || columns, min.columns, maxColumns);
+    rows = clamp(Math.round(newRows) || rows, min.rows, maxRows);
+    $("#grid-columns").val(columns);
+    $("#grid-rows").val(rows);
+    sizeCanvas();
+  }
 
   function errorMessage(xhr) {
     return (xhr.responseJSON && xhr.responseJSON.error) || "Something went wrong. Please try again.";
@@ -119,7 +151,7 @@ $(function() {
   // ---------- Drawing ----------
 
   function render() {
-    ctx.clearRect(0, 0, columns * CELL, rows * CELL);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     // The grid only shows while editing. Viewing leaves the background clear
     if (editing) {
@@ -133,6 +165,14 @@ $(function() {
           ctx.fill();
         }
       }
+      // The grip that resizes the grid, at its bottom right corner
+      const gx = columns * CELL, gy = rows * CELL;
+      ctx.fillStyle = drag && drag.type === "grid" ? "#1565c0" : "#6d6d64";
+      ctx.beginPath();
+      ctx.moveTo(gx + GRIP, gy - GRIP);
+      ctx.lineTo(gx + GRIP, gy + GRIP);
+      ctx.lineTo(gx - GRIP, gy + GRIP);
+      ctx.fill();
     }
 
     // Outer buckets first, so the ones inside them are drawn on top
@@ -210,6 +250,10 @@ $(function() {
     return b && Math.abs(point.x - (b.x + b.width)) < 0.5 && Math.abs(point.y - (b.y + b.height)) < 0.5;
   }
 
+  function onGridGrip(point) {
+    return point.x > columns - 0.6 && point.y > rows - 0.6;
+  }
+
   $canvas.on("mousedown", function(e) {
     if (e.button !== 0) {
       return;
@@ -224,6 +268,8 @@ $(function() {
     } else if (onHandle(point)) {
       const b = byId(selectedId);
       drag = {type: "resize", bucket: b, width: b.width, height: b.height};
+    } else if (onGridGrip(point)) {
+      drag = {type: "grid"};
     } else if (bucket && !drawInside && !e.shiftKey) {
       select(bucket.id);
       drag = {type: "move", bucket: bucket, start: point, dx: 0, dy: 0, ids: [bucket.id, ...descendantIds(bucket.id)]};
@@ -240,7 +286,7 @@ $(function() {
     const point = pointAt(e);
     if (!editing) {
       canvas.style.cursor = bucketAt(point) ? "pointer" : "default";
-    } else if (onHandle(point)) {
+    } else if (onHandle(point) || onGridGrip(point)) {
       canvas.style.cursor = "nwse-resize";
     } else if (bucketAt(point) && !drawInside && !e.shiftKey) {
       canvas.style.cursor = "move";
@@ -260,6 +306,9 @@ $(function() {
       const b = drag.bucket;
       drag.dx = clamp(Math.round(point.x - drag.start.x), -b.x, columns - b.x - b.width);
       drag.dy = clamp(Math.round(point.y - drag.start.y), -b.y, rows - b.y - b.height);
+    } else if (drag.type === "grid") {
+      setGrid(point.x, point.y);
+      changed();
     } else {
       const b = drag.bucket;
       drag.width = clamp(Math.round(point.x) - b.x, 1, columns - b.x);
@@ -321,6 +370,7 @@ $(function() {
   // Edits change data.buckets in the page only. Save sends the whole layout, Cancel puts back savedBuckets.
 
   let savedBuckets = null;
+  let savedGrid = null;
   let nextNewId = -1;  // new buckets get negative ids until they are saved
 
   function copy(buckets) {
@@ -328,7 +378,8 @@ $(function() {
   }
 
   function hasChanges() {
-    return editing && JSON.stringify(data.buckets) !== JSON.stringify(savedBuckets);
+    return editing && (JSON.stringify(data.buckets) !== JSON.stringify(savedBuckets) ||
+      columns !== savedGrid.columns || rows !== savedGrid.rows);
   }
 
   function changed() {
@@ -363,11 +414,22 @@ $(function() {
     select(bucket.parent_id);
   }
 
+  let fitGrid = !$canvas.data("grid-saved");
+
   function setEditing(on) {
     editing = on;
-    savedBuckets = on ? copy(data.buckets) : null;
-    drag = null;
     $("#rooms-page").toggleClass("rooms-editing", on).toggleClass("rooms-viewing", !on);
+    if (on && fitGrid) {
+      // Until they pick a size, the grid is as wide as fits without scrolling
+      fitGrid = false;
+      setGrid(Math.floor(($(".rooms-scroll").width() - GRIP) / CELL), rows);
+    }
+    savedBuckets = on ? copy(data.buckets) : null;
+    savedGrid = on ? {columns: columns, rows: rows} : null;
+    drag = null;
+    $("#grid-columns").val(columns);
+    $("#grid-rows").val(rows);
+    sizeCanvas();
     const url = new URL(window.location.href);
     if (on) {
       url.searchParams.set("edit", "1");
@@ -382,11 +444,19 @@ $(function() {
 
   $("#edit-rooms").on("click", () => setEditing(true));
 
+  $("#grid-columns, #grid-rows").on("change", function() {
+    setGrid(Number($("#grid-columns").val()), Number($("#grid-rows").val()));
+    changed();
+    render();
+  });
+
   $("#cancel-rooms").on("click", function() {
     if (hasChanges() && !confirm("Throw away the changes to your rooms?")) {
       return;
     }
     data.buckets = savedBuckets;
+    columns = savedGrid.columns;
+    rows = savedGrid.rows;
     if (!byId(selectedId)) {
       selectedId = null;
     }
@@ -397,12 +467,14 @@ $(function() {
     const $buttons = $("#save-rooms, #cancel-rooms").prop("disabled", true);
     $.ajax({
       url: layoutUrl, method: "POST", contentType: "application/json",
-      data: JSON.stringify({buckets: data.buckets}),
+      data: JSON.stringify({columns: columns, rows: rows, buckets: data.buckets}),
     })
       .done(response => {
         // New buckets have their real ids now, so select by position instead
         const selected = byId(selectedId);
         data = {buckets: response.buckets, items: response.items};
+        columns = response.columns;
+        rows = response.rows;
         const match = selected && data.buckets.find(b => b.x === selected.x && b.y === selected.y &&
           b.width === selected.width && b.height === selected.height);
         selectedId = match ? match.id : null;

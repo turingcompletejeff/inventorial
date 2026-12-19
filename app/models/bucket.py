@@ -3,8 +3,11 @@ from app.models.listing import utcnow
 
 DEFAULT_BUCKET_COLOR = '#ffffff'
 # The rooms grid, in cells. Rectangles are stored in cells, not pixels.
-GRID_COLUMNS = 80
-GRID_ROWS = 50
+# Each user picks their grid size (User.rooms_columns and rooms_rows), up to the max.
+DEFAULT_GRID_COLUMNS = 40
+DEFAULT_GRID_ROWS = 25
+MAX_GRID_COLUMNS = 200
+MAX_GRID_ROWS = 200
 
 
 class Bucket(db.Model):

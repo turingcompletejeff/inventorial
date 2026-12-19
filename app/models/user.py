@@ -47,6 +47,9 @@ class User(db.Model, UserMixin):
     profile_picture = db.Column(db.Text, nullable=True)
     bio = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, server_default=db.func.now())
+    # Size of their rooms grid in cells, saved from the rooms page. None means the default size
+    rooms_columns = db.Column(db.Integer, nullable=True)
+    rooms_rows = db.Column(db.Integer, nullable=True)
 
     # Relationship to roles
     roles = db.relationship('Role', secondary=role_assignments, backref='assigned_users')

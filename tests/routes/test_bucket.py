@@ -60,6 +60,12 @@ class TestRoomsPage:
         assert f'data-selected="{cabinet.id}"' in page
         assert 'href="/rooms"' in page
 
+    def test_default_grid_grows_to_fit_the_rooms(self, inventory_client, db):
+        assert b'data-columns="40" data-rows="25"' in inventory_client.get('/rooms').data
+        db.session.add(Bucket(label='Garage', x=50, y=0, width=10, height=30))
+        db.session.commit()
+        assert b'data-columns="60" data-rows="30"' in inventory_client.get('/rooms').data
+
     def test_starts_editing_without_rooms(self, inventory_client, db):
         page = inventory_client.get('/rooms').data.decode()
         assert 'data-editing="true"' in page
@@ -79,14 +85,31 @@ class TestRoomsPage:
         assert b'</script><b>x' not in inventory_client.get('/rooms').data
 
 
-def layout(*buckets):
-    return {'buckets': [{'id': b.id, **{k: v for k, v in b.to_dict().items() if k != 'id'}} if isinstance(b, Bucket) else b
+def layout(*buckets, columns=80, rows=50):
+    return {'columns': columns, 'rows': rows, 'buckets': [{'id': b.id, **{k: v for k, v in b.to_dict().items() if k != 'id'}} if isinstance(b, Bucket) else b
                         for b in buckets]}
 
 
 class TestSaveLayout:
-    def save(self, client, *buckets):
-        return client.post('/rooms/layout', json=layout(*buckets))
+    def save(self, client, *buckets, **grid):
+        return client.post('/rooms/layout', json=layout(*buckets, **grid))
+
+    def test_grid_size_saved_for_the_user(self, inventory_client, inventory_user):
+        response = self.save(inventory_client, {'id': -1, **rect()}, columns=60, rows=30)
+        assert (response.json['columns'], response.json['rows']) == (60, 30)
+        assert (inventory_user.rooms_columns, inventory_user.rooms_rows) == (60, 30)
+        page = inventory_client.get('/rooms').data.decode()
+        assert 'data-columns="60" data-rows="30"' in page
+
+    @pytest.mark.parametrize('grid', [{'columns': 0}, {'rows': 201}, {'columns': '40'}, {'rows': None}])
+    def test_invalid_grid(self, inventory_client, db, grid):
+        assert self.save(inventory_client, {'id': -1, **rect()}, **grid).status_code == 400
+        assert Bucket.query.count() == 0
+
+    def test_bucket_must_fit_on_the_grid(self, inventory_client, db):
+        response = self.save(inventory_client, {'id': -1, **rect(x=15, width=10)}, columns=20)
+        assert response.status_code == 400
+        assert 'Make the grid bigger' in response.json['error']
 
     def test_create_nested(self, inventory_client, db):
         response = self.save(inventory_client, {'id': -1, **rect()},
@@ -132,7 +155,8 @@ class TestSaveLayout:
         assert response.status_code == 400
         assert kitchen.parent is None
 
-    @pytest.mark.parametrize('body', [None, {}, {'buckets': 'x'}, {'buckets': ['x']}])
+    @pytest.mark.parametrize('body', [None, [], {}, {'buckets': 'x', 'columns': 40, 'rows': 25},
+                                      {'buckets': ['x'], 'columns': 40, 'rows': 25}])
     def test_unreadable(self, inventory_client, db, body):
         assert inventory_client.post('/rooms/layout', json=body).status_code == 400
 

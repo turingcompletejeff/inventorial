@@ -1,9 +1,10 @@
 from flask import Blueprint, render_template, request, jsonify, current_app
-from flask_login import login_required
+from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
 from app import db
 from app.forms import BucketForm
-from app.models import Bucket, Listing, GRID_COLUMNS, GRID_ROWS
+from app.models import (Bucket, Listing, DEFAULT_GRID_COLUMNS, DEFAULT_GRID_ROWS, MAX_GRID_COLUMNS,
+                        MAX_GRID_ROWS)
 from app.utils import require_role
 
 # Rooms: rectangles on a grid that items are kept in. The column on listings is bucket_id.
@@ -21,6 +22,12 @@ def rooms_data():
                    'bucket_id': i.bucket_id} for i in items],
     }
 
+def grid_size(buckets):
+    """The current user's grid in cells: what they saved, or the default, grown to fit every bucket"""
+    columns = max([current_user.rooms_columns or DEFAULT_GRID_COLUMNS] + [b['x'] + b['width'] for b in buckets])
+    rows = max([current_user.rooms_rows or DEFAULT_GRID_ROWS] + [b['y'] + b['height'] for b in buckets])
+    return min(columns, MAX_GRID_COLUMNS), min(rows, MAX_GRID_ROWS)
+
 def layout_error(message):
     return jsonify({'success': False, 'error': message}), 400
 
@@ -31,12 +38,15 @@ def rooms():
     """The rooms dashboard. ?bucket=<id> selects a bucket when the page opens.
     It opens to view the rooms, or to edit them with ?edit=1 or when there are none yet"""
     data = rooms_data()
+    columns, rows = grid_size(data['buckets'])
     return render_template('rooms.html',
                          data=data,
                          editing=bool(request.args.get('edit')) or not data['buckets'],
                          selected=request.args.get('bucket', type=int),
-                         columns=GRID_COLUMNS,
-                         rows=GRID_ROWS,
+                         columns=columns,
+                         rows=rows,
+                         max_columns=MAX_GRID_COLUMNS,
+                         max_rows=MAX_GRID_ROWS,
                          current_page='rooms')
 
 @bucket_bp.route('/rooms/layout', methods=['POST'])
@@ -45,13 +55,19 @@ def rooms():
 def save_layout():
     """Save every bucket at once, from the edit mode of rooms.js, via AJAX.
 
-    The JSON body is {'buckets': [...]}, each with an id and BUCKET_FIELDS. New buckets have negative ids,
+    The JSON body is {'columns': ..., 'rows': ..., 'buckets': [...]}: the user's grid size, which is saved
+    for them, and every bucket, each with an id and BUCKET_FIELDS. New buckets have negative ids,
     which parent_id can point to. Buckets left out are deleted, and their items move up to the nearest
     bucket that is kept, or out of every room.
     """
-    entries = (request.get_json(silent=True) or {}).get('buckets')
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    entries, columns, rows = body.get('buckets'), body.get('columns'), body.get('rows')
     if not isinstance(entries, list) or len(entries) > MAX_BUCKETS:
         return layout_error('The layout could not be read. Please reload the page.')
+    if type(columns) is not int or type(rows) is not int or not (1 <= columns <= MAX_GRID_COLUMNS) \
+            or not (1 <= rows <= MAX_GRID_ROWS):
+        return layout_error(f'The grid can be from 1 x 1 up to {MAX_GRID_COLUMNS} x {MAX_GRID_ROWS}.')
 
     forms = {}
     for entry in entries:
@@ -65,6 +81,8 @@ def save_layout():
             return layout_error(f"{values['label'] or 'A bucket'}: {form.first_error()}")
         if entry['id'] in forms:
             return layout_error('The layout could not be read. Please reload the page.')
+        if form.x.data + form.width.data > columns or form.y.data + form.height.data > rows:
+            return layout_error(f'{form.label.data} does not fit on the grid. Make the grid bigger.')
         forms[entry['id']] = form
 
     existing = {b.id: b for b in Bucket.query.all()}
@@ -101,13 +119,14 @@ def save_layout():
 
         for bucket in deleted:
             db.session.delete(bucket)
+        current_user.rooms_columns, current_user.rooms_rows = columns, rows
         db.session.commit()
     except SQLAlchemyError as e:
         db.session.rollback()
         current_app.logger.error(f'Error saving the rooms layout: {e}')
         return jsonify({'success': False, 'error': 'The rooms could not be saved. Please try again.'}), 500
 
-    return jsonify({'success': True, **rooms_data()})
+    return jsonify({'success': True, 'columns': columns, 'rows': rows, **rooms_data()})
 
 @bucket_bp.route('/listings/<int:listing_id>/bucket', methods=['POST'])
 @login_required

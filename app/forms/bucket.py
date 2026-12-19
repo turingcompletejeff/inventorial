@@ -2,7 +2,7 @@ from flask_wtf import FlaskForm
 from wtforms import StringField, IntegerField
 from wtforms.validators import DataRequired, Length, NumberRange, Optional, Regexp, ValidationError
 from app.forms.listing import strip
-from app.models.bucket import GRID_COLUMNS, GRID_ROWS
+from app.models.bucket import MAX_GRID_COLUMNS, MAX_GRID_ROWS
 
 
 class BucketForm(FlaskForm):
@@ -11,18 +11,18 @@ class BucketForm(FlaskForm):
     label = StringField('Label', filters=[strip], validators=[DataRequired(), Length(max=100)])
     color = StringField('Color', filters=[lambda v: v.lower() if v else v], validators=[
         DataRequired(), Regexp(r'^#[0-9a-f]{6}$', message='Pick a color such as #a5d6a7.')])
-    x = IntegerField('X', validators=[NumberRange(min=0, max=GRID_COLUMNS - 1)])
-    y = IntegerField('Y', validators=[NumberRange(min=0, max=GRID_ROWS - 1)])
-    width = IntegerField('Width', validators=[NumberRange(min=1, max=GRID_COLUMNS)])
-    height = IntegerField('Height', validators=[NumberRange(min=1, max=GRID_ROWS)])
+    x = IntegerField('X', validators=[NumberRange(min=0, max=MAX_GRID_COLUMNS - 1)])
+    y = IntegerField('Y', validators=[NumberRange(min=0, max=MAX_GRID_ROWS - 1)])
+    width = IntegerField('Width', validators=[NumberRange(min=1, max=MAX_GRID_COLUMNS)])
+    height = IntegerField('Height', validators=[NumberRange(min=1, max=MAX_GRID_ROWS)])
     parent_id = IntegerField('Inside', validators=[Optional()])
 
     def validate_width(self, field):
-        if self.x.data is not None and field.data is not None and self.x.data + field.data > GRID_COLUMNS:
+        if self.x.data is not None and field.data is not None and self.x.data + field.data > MAX_GRID_COLUMNS:
             raise ValidationError('The rectangle runs off the right edge of the grid.')
 
     def validate_height(self, field):
-        if self.y.data is not None and field.data is not None and self.y.data + field.data > GRID_ROWS:
+        if self.y.data is not None and field.data is not None and self.y.data + field.data > MAX_GRID_ROWS:
             raise ValidationError('The rectangle runs off the bottom of the grid.')
 
     def first_error(self):
