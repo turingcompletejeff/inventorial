@@ -1,0 +1,116 @@
+/* Rooms dashboard, see js/rooms.js */
+
+.rooms-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.rooms-grid {
+  flex: 3 1 500px;
+  min-width: 0;
+}
+
+.rooms-hint {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+}
+
+.rooms-scroll {
+  /* width 0 and min-width 100% keep the wide canvas from stretching the page; it scrolls instead */
+  width: 0;
+  min-width: 100%;
+  overflow: auto;
+  max-height: 75vh;
+  border: 1px solid var(--border-muted);
+  border-radius: 4px;
+}
+
+#rooms-canvas {
+  display: block;
+  cursor: crosshair;
+}
+
+#rooms-canvas:focus {
+  outline: 2px solid var(--info);
+}
+
+.rooms-panel {
+  flex: 1 1 260px;
+}
+
+.rooms-panel h3 {
+  margin: 16px 0 6px;
+  font-size: 1em;
+}
+
+.rooms-panel .form__group {
+  margin-left: 0;
+}
+
+.bucket-path {
+  margin: 0 0 12px;
+  font-weight: bold;
+}
+
+.bucket-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bucket-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.bucket-list li small {
+  color: var(--text-muted);
+  flex: 1;
+}
+
+.bucket-list .btn-small {
+  height: 28px;
+  padding: 0 10px;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.swatches input[type="color"] {
+  width: 40px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+}
+
+.swatch {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--text);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.swatch.selected {
+  outline: 3px solid var(--info);
+}
+
+.add-item {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0 16px;
+}
+
+.add-item select {
+  flex: 1;
+  min-width: 0;
+}

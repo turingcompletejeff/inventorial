@@ -6,6 +6,7 @@ from .health import health_bp
 from .profile import profile_bp
 from .listing import listing_bp
 from .jira import jira_bp
+from .bucket import bucket_bp
 
 __all__ = [
     'main_bp',
@@ -15,4 +16,5 @@ __all__ = [
     'profile_bp',
     'listing_bp',
     'jira_bp',
+    'bucket_bp',
 ]

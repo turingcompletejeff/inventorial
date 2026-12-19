@@ -107,6 +107,7 @@
                 <li class="{% if current_page == 'home' %}selected{% endif %}"><a href="{{ url_for('main.index') }}">home</a></li>
 		{% if current_user.is_authenticated and (current_user.has_role('inventory') or current_user.is_admin()) %}
                 <li class="{% if current_page == 'listings' %}selected{% endif %}"><a href="{{ url_for('listing.list_listings') }}">listings</a></li>
+                <li class="{% if current_page == 'rooms' %}selected{% endif %}"><a href="{{ url_for('bucket.rooms') }}">rooms</a></li>
                 <li class="{% if current_page == 'jira' %}selected{% endif %}"><a href="{{ url_for('jira.tickets') }}">jira tickets</a></li>
 		{% endif %}
             </ul>

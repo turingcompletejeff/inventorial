@@ -8,7 +8,7 @@ import os
 import uuid
 from app import db
 from app.forms import ListingForm, ListingSourceForm
-from app.models import Listing, ListingImage, ListingSource, LISTING_STATUSES
+from app.models import Bucket, Listing, ListingImage, ListingSource, LISTING_STATUSES
 from app.utils import require_role, validate_image_file, delete_uploaded_images, paginate_query
 from app.utils.craigslist import CraigslistError, search_craigslist
 from app.utils.ebay import EbayError, search_ebay
@@ -54,6 +54,10 @@ def list_listings():
 def new_listing():
     """Create a listing, optionally pre-filled from a JIRA ticket"""
     form = ListingForm()
+    form.set_bucket_choices(Bucket.choices())
+    if request.method == 'GET':
+        # The rooms page links here with the selected bucket
+        form.bucket_id.data = request.args.get('bucket_id', '')
 
     issue_key = request.args.get('issue_key')
     if request.method == 'GET' and issue_key:
@@ -87,10 +91,12 @@ def view_listing(listing_id):
 def edit_listing(listing_id):
     listing = db.session.get(Listing, listing_id) or abort(404)
     form = ListingForm()
+    form.set_bucket_choices(Bucket.choices())
 
     if request.method == 'GET':
         for name in LISTING_FIELDS + QUANTITY_FIELDS + ('jira_issue_key', 'status'):
             form[name].data = getattr(listing, name)
+        form.bucket_id.data = str(listing.bucket_id or '')
         for link in listing.listings:
             form.listings.append_entry(link)
 
@@ -121,6 +127,7 @@ def save_listing(form, listing):
         for name in QUANTITY_FIELDS:
             setattr(listing, name, form[name].data or 0)
         listing.set_listings(form.listings.data)
+        listing.bucket_id = int(form.bucket_id.data) if form.bucket_id.data else None
         listing.jira_issue_key = form.jira_issue_key.data.upper() if form.jira_issue_key.data else None
         status_changed = listing.set_status(form.status.data)
 

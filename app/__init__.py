@@ -51,7 +51,8 @@ def create_app(config_object=Config):
         health_bp,
         profile_bp,
         listing_bp,
-        jira_bp
+        jira_bp,
+        bucket_bp
     )
 
     app.register_blueprint(main_bp)
@@ -61,6 +62,7 @@ def create_app(config_object=Config):
     app.register_blueprint(profile_bp)
     app.register_blueprint(listing_bp)
     app.register_blueprint(jira_bp)
+    app.register_blueprint(bucket_bp)
 
     # Exempt health endpoint from CSRF (read-only, no auth required)
     csrf.exempt(health_bp)

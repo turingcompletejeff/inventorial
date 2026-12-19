@@ -53,6 +53,7 @@
         {% if listing.condition %}<dt>Condition</dt><dd>{{ listing.condition }}</dd>{% endif %}
         {% if listing.category %}<dt>Category</dt><dd>{{ listing.category }}</dd>{% endif %}
         {% if listing.measurements %}<dt>Measurements</dt><dd>{{ listing.measurements }}</dd>{% endif %}
+        {% if listing.bucket %}<dt>Room</dt><dd><a href="{{ url_for('bucket.rooms', bucket=listing.bucket_id) }}">{{ listing.bucket.path }}</a></dd>{% endif %}
         {% if listing.jira_issue_key %}<dt>JIRA ticket</dt><dd><a href="{{ config.JIRA_SITE_URL }}/browse/{{ listing.jira_issue_key }}" target="_blank" rel="noopener">{{ listing.jira_issue_key }}</a></dd>{% endif %}
         <dt>Created</dt><dd>{{ listing.created_at|localtime }}</dd>
         <dt>Updated</dt><dd>{{ listing.updated_at|localtime }}</dd>

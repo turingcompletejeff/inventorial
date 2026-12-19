@@ -29,6 +29,8 @@ class Listing(db.Model):
     max_quantity = db.Column(db.Integer, nullable=True)
     # Where the item is listed: [{'site': a LISTING_SITES key, 'url': ...}]. Entries may carry extra keys.
     listings = db.Column(db.JSON, nullable=False, default=list, server_default='[]')
+    # Where the item is kept, a room or a space in one, see Bucket
+    bucket_id = db.Column(db.Integer, db.ForeignKey('buckets.id', ondelete='SET NULL'), nullable=True, index=True)
 
     # Calculated from sources, see recalculate_prices()
     price_min = db.Column(db.Numeric(10, 2), nullable=True)
@@ -47,6 +49,7 @@ class Listing(db.Model):
                              order_by='ListingImage.id')
     sources = db.relationship('ListingSource', back_populates='listing', cascade='all, delete-orphan',
                               order_by='(ListingSource.price.is_(None), ListingSource.price)')
+    bucket = db.relationship('Bucket', back_populates='listings')
 
     def set_status(self, status):
         """Change status, stamping listed_at / sold_at. Returns True if it changed."""

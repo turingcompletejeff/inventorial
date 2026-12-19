@@ -1,0 +1,78 @@
+{% extends "layout.html" %}
+
+{% block title %}rooms{% endblock %}
+
+{% block js %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/listings.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rooms.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header listing-header">
+    <div>
+        <h1>Rooms</h1>
+    </div>
+    <div class="form-actions">
+        <button type="button" class="clicky-secondary" id="draw-mode" aria-pressed="false">Draw inside</button>
+    </div>
+</div>
+
+<div class="rooms-layout">
+    <div class="panel rooms-grid">
+        <p class="rooms-hint">Drag on an empty part of the grid to draw a room. Drag a rectangle to move it, and the
+            corner handle to resize it. To draw a space inside one, hold Shift or turn on Draw inside.</p>
+        <div class="rooms-scroll">
+            <canvas id="rooms-canvas" tabindex="0"
+                    data-columns="{{ columns }}" data-rows="{{ rows }}" data-selected="{{ selected or '' }}"
+                    data-bucket-url="{{ url_for('bucket.create_bucket') }}"
+                    data-listing-url="{{ url_for('listing.list_listings') }}"
+                    data-new-listing-url="{{ url_for('listing.new_listing') }}"></canvas>
+        </div>
+    </div>
+
+    <aside class="panel rooms-panel">
+        <div id="rooms-overview">
+            <h2>Not in a room</h2>
+            <ul class="bucket-list" id="unassigned-items"></ul>
+        </div>
+
+        <div id="bucket-editor" hidden>
+            <p class="bucket-path" id="bucket-path"></p>
+            <div class="form__group">
+                <label class="form__label" for="bucket-label">Label</label>
+                <input class="form__field" id="bucket-label" maxlength="100">
+            </div>
+            <div class="form__group">
+                <label class="form__label" for="bucket-color">Color</label>
+                <div class="swatches">
+                    <input type="color" id="bucket-color">
+                    {% for color in ['#ffffff', '#a5d6a7', '#fff59d', '#f8bbd0', '#90caf9', '#ffcc80', '#ce93d8', '#bcaaa4'] %}
+                    <button type="button" class="swatch" data-color="{{ color }}" style="background: {{ color }}" title="{{ color }}"></button>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <h3>Inside</h3>
+            <ul class="bucket-list" id="bucket-children"></ul>
+
+            <h3>Items here</h3>
+            <ul class="bucket-list" id="bucket-items"></ul>
+            <div class="add-item">
+                <select class="form__field" id="add-item-select"></select>
+                <button type="button" class="clicky-primary btn-small" id="add-item">Add</button>
+            </div>
+
+            <div class="form-actions">
+                <button type="button" class="clicky-secondary btn-small" id="new-item">New item here</button>
+                <button type="button" class="clicky-danger btn-small" id="delete-bucket">Delete</button>
+            </div>
+        </div>
+    </aside>
+</div>
+
+<script id="rooms-data" type="application/json">{{ data|tojson }}</script>
+{% endblock %}
+
+{% block endjs %}
+<script src="{{ url_for('static', filename='js/rooms.js') }}"></script>
+{% endblock %}

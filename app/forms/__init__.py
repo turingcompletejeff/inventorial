@@ -2,6 +2,7 @@
 from .profile import ProfileEditForm, PasswordChangeForm
 from .admin import EditUserForm, CreateUserForm, DeleteUserForm, DeleteRoleForm
 from .listing import ListingForm, ListingSourceForm
+from .bucket import BucketForm
 
 __all__ = [
     'ProfileEditForm',
@@ -12,4 +13,5 @@ __all__ = [
     'DeleteRoleForm',
     'ListingForm',
     'ListingSourceForm',
+    'BucketForm',
 ]

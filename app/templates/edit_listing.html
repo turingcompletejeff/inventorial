@@ -30,6 +30,7 @@
     <div class="field-row">
         {{ render_text_field(form.category, placeholder='Furniture, Electronics, Tools') }}
         {{ render_text_field(form.measurements, placeholder='72" L x 36" W x 30" H') }}
+        {{ render_select(form.bucket_id) }}
     </div>
     <div class="field-row">
         {{ render_text_field(form.quantity_on_hand) }}

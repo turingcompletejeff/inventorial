@@ -46,6 +46,8 @@ class ListingForm(FlaskForm):
     min_quantity = quantity_field('Min')
     max_quantity = quantity_field('Max')
     listings = FieldList(FormField(ListingLinkForm), max_entries=MAX_LINKS)
+    # Choices come from the buckets table, see set_bucket_choices()
+    bucket_id = SelectField('Room', choices=[('', 'not in a room')], default='')
     list_price = price_field('List price')
     sold_price = price_field('Sold price')
     images = MultipleFileField('Add photos')
@@ -55,6 +57,10 @@ class ListingForm(FlaskForm):
     def blank_listing(self):
         """An empty site row, which listings.js copies when a site is added."""
         return ListingLinkForm(prefix='listings-__index__-')
+
+    def set_bucket_choices(self, choices):
+        """choices: (id, path) pairs, as Bucket.choices() gives them."""
+        self.bucket_id.choices = [('', 'not in a room')] + [(str(id), path) for id, path in choices]
 
     def validate_max_quantity(self, field):
         if field.data is not None and self.min_quantity.data is not None and field.data < self.min_quantity.data:
