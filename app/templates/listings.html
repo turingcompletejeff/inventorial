@@ -1,0 +1,74 @@
+{% extends "layout.html" %}
+
+{% block title %}listings{% endblock %}
+
+{% block js %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/listings.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header listing-header">
+    <h1>Listings</h1>
+    <div class="form-actions">
+        <button type="button" class="clicky-secondary" onclick="window.location.href='{{ url_for('jira.tickets') }}'">From JIRA ticket</button>
+        <button type="button" class="clicky-success" onclick="window.location.href='{{ url_for('listing.new_listing') }}'">New listing</button>
+    </div>
+</div>
+
+<nav class="status-filters" aria-label="Filter by status">
+    {% for name in statuses %}
+    <a href="{{ url_for('listing.list_listings', status=name) }}" class="status-filter{% if name == status %} selected{% endif %}"
+       {% if name == status %}aria-current="page"{% endif %}>{{ name }} <b>{{ counts.get(name, 0) }}</b></a>
+    {% endfor %}
+</nav>
+
+<div class="panel table-scroll">
+    {% if listings %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Item</th>
+                <th>Status</th>
+                <th class="number">On hand</th>
+                <th class="number">Cost</th>
+                <th class="number">Suggested</th>
+                <th class="number">Listed</th>
+                <th class="number">Sold</th>
+                <th>JIRA</th>
+                <th>Sites</th>
+                <th>Updated</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for listing in listings %}
+            <tr>
+                <td>
+                    <a href="{{ url_for('listing.view_listing', listing_id=listing.id) }}"><b>{{ listing.title }}</b></a>
+                    <small>{{ listing.condition or '' }}</small>
+                </td>
+                <td><span class="status-badge status-{{ listing.status|replace(' ', '-') }}">{{ listing.status }}</span></td>
+                <td class="number">{{ listing.quantity_on_hand }}</td>
+                <td class="number">{{ listing.cost|currency }}</td>
+                <td class="number">{{ listing.suggested_price|currency }}</td>
+                <td class="number">{{ listing.list_price|currency }}</td>
+                <td class="number">{{ listing.sold_price|currency }}</td>
+                <td>{% if listing.jira_issue_key %}<a href="{{ config.JIRA_SITE_URL }}/browse/{{ listing.jira_issue_key }}" target="_blank" rel="noopener">{{ listing.jira_issue_key }}</a>{% endif %}</td>
+                <td>{% for link in listing.listings %}<a href="{{ link.url }}" target="_blank" rel="noopener">{{ link.site|site_name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td>
+                <td>{{ listing.updated_at|localtime }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% if total_pages > 1 %}
+    <div class="pagination">
+        <button type="button" class="clicky-secondary" {% if not has_prev %}disabled{% endif %} onclick="window.location.href='{{ url_for('listing.list_listings', status=status, page=page-1) }}'">Previous</button>
+        <span>Page {{ page }} of {{ total_pages }}</span>
+        <button type="button" class="clicky-secondary" {% if not has_next %}disabled{% endif %} onclick="window.location.href='{{ url_for('listing.list_listings', status=status, page=page+1) }}'">Next</button>
+    </div>
+    {% endif %}
+    {% else %}
+    <p class="empty-state">No listings here yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

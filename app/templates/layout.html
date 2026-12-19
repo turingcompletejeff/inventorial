@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}inventorial{% endblock %}</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    
+    <!-- favicon -->
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='img/favicon_io/apple-touch-icon.png') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon_io/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='img/favicon_io/favicon-16x16.png') }}">
+    <link rel="manifest" href="{{ url_for('static', filename='img/favicon_io/site.webmanifest') }}">
+    <!-- jquery -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <!-- JqueryUI -->
+    <script src="{{ url_for('static', filename='js/jquery-ui-1.14.0.custom/jquery-ui.min.js') }}" ></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='js/jquery-ui-1.14.0.custom/jquery-ui.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='js/jquery-ui-1.14.0.custom/jquery-ui.structure.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='js/jquery-ui-1.14.0.custom/jquery-ui.theme.min.css') }}">
+    <!-- using `weight: 100, optical size: 20, dark mode and filled icons` -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,100,0,200" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@24,300,1,0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech&family=Share+Tech+Mono&family=Texturina:ital,opsz,wght@0,12..72,363;1,12..72,363&display=swap" rel="stylesheet">
+    <!-- END EXTERNAL IMPORTS -->
+    
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/clicky-buttons.css') }}">
+
+    <!-- Global AJAX CSRF setup -->
+  <script>
+    $.ajaxSetup({
+      beforeSend: function(xhr, settings) {
+        let csrfToken = $("meta[name=csrf-token]").attr("content");
+        if (csrfToken) {
+          xhr.setRequestHeader("X-CSRFToken", csrfToken);
+        }
+      }
+    });
+
+    // global JS flash message support
+    function addFlashMessage(category, message) {
+  let flashContainer = $(".flash-messages");
+  if (flashContainer.length === 0) {
+    // if container doesn’t exist, create it
+    $("body").prepend('<div class="flash-messages"></div>');
+    flashContainer = $(".flash-messages");
+  }
+
+  let alertDiv = $(`
+    <div class="alert alert-${category}">
+      <span class="alert-text"></span>
+      <span class="close-btn" onclick="this.parentElement.style.display='none';">&times;</span>
+    </div>
+  `);
+
+  // .text() so server or user supplied strings are never parsed as HTML
+  alertDiv.find(".alert-text").text(message);
+  flashContainer.append(alertDiv);
+
+  // Auto-dismiss after a few seconds
+  setTimeout(() => {
+    alertDiv.fadeOut(500, function() { $(this).remove(); });
+  }, 3000);
+}
+
+  </script>
+
+    {% block js %}
+    {% endblock%}
+</head>
+<body>
+  <!-- Main container -->
+  <div id="main-container">
+    <!-- Image banner at the top -->
+    <header id="main-header">
+        <span id="banner">&nbsp;</span>
+        <button id="sidebar-toggle">☰</button>
+	{% with messages = get_flashed_messages(with_categories=true) %}
+	  {% if messages %}
+	    <div class="flash-messages">
+		    {% for category, message in messages %}
+		      <div class="alert alert-{{ category }}">
+			      {{ message }}
+			      <span class="close-btn" onclick="this.parentElement.style.display='none';">&times;</span>
+		      </div>
+		    {% endfor %}
+	    </div>
+	  {% endif %}
+	{% endwith %}
+    </header>
+    <div id="overlay"></div> <!-- for overlaying the nav bar -->
+    <div class="main-content">
+        <!-- Sidebar -->
+        <nav class="sidebar">
+            <ul class="nav-main">
+		{% if current_user.is_authenticated %}
+		<li>welcome, {{ current_user.username }}</li>
+		<li class="{% if current_page == 'profile' %}selected{% endif %}"><a href="{{ url_for('profile.view_profile') }}">profile</a></li>
+		<li><a href="{{ url_for('auth.logout') }}">logout</a></li>
+		{% else %}
+		<li><a href="{{ url_for('auth.login') }}">login</a></li>
+		{% endif %}
+		<hr />
+                <li class="{% if current_page == 'home' %}selected{% endif %}"><a href="{{ url_for('main.index') }}">home</a></li>
+		{% if current_user.is_authenticated and (current_user.has_role('inventory') or current_user.is_admin()) %}
+                <li class="{% if current_page == 'listings' %}selected{% endif %}"><a href="{{ url_for('listing.list_listings') }}">listings</a></li>
+                <li class="{% if current_page == 'jira' %}selected{% endif %}"><a href="{{ url_for('jira.tickets') }}">jira tickets</a></li>
+		{% endif %}
+            </ul>
+		{% if current_user.is_authenticated and current_user.is_admin() %}
+            <ul class="nav-admin">
+                <li class="{% if page == 'admin' %}selected{% endif %}"><a href="{{ url_for('admin.dashboard') }}">admin</a></li>
+            </ul>
+		{% endif %}
+        </nav>
+
+        <!-- Main content area -->
+        <div class="content">
+            {% block content %}{% endblock %}
+        </div>
+        
+        {% block rightsidebar %}{% endblock %}
+    </div>
+
+    <!-- Footer -->
+    <footer id="main-footer">
+	    &nbsp;
+    </footer>
+  </div>
+  
+  <script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
+  {% block endjs %}
+  {% endblock%}
+</body>
+</html>

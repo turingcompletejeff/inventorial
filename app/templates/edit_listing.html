@@ -1,0 +1,71 @@
+{% extends "layout.html" %}
+{% from "macros/fields.html" import render_text_field, render_textarea, render_select %}
+
+{% macro site_row(link) %}
+<div class="field-row site-row">
+    {{ render_select(link.site) }}
+    {{ render_text_field(link.url, placeholder='https://') }}
+    <button type="button" class="clicky-danger btn-small js-remove-site">Remove</button>
+</div>
+{% endmacro %}
+
+{% block title %}{{ 'edit ' ~ listing.title if listing else 'new listing' }}{% endblock %}
+
+{% block js %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/listings.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header"><h1>{{ 'Edit listing' if listing else 'New listing' }}</h1></div>
+
+<form method="POST" enctype="multipart/form-data" class="panel listing-form"
+      action="{{ url_for('listing.edit_listing', listing_id=listing.id) if listing else url_for('listing.new_listing') }}">
+    {{ form.hidden_tag() }}
+    {{ render_text_field(form.title) }}
+    <div class="field-row">
+        {{ render_select(form.status) }}
+        {{ render_select(form.condition) }}
+        {{ render_text_field(form.jira_issue_key, placeholder='ABC-123') }}
+    </div>
+    <div class="field-row">
+        {{ render_text_field(form.category, placeholder='Furniture, Electronics, Tools') }}
+        {{ render_text_field(form.measurements, placeholder='72" L x 36" W x 30" H') }}
+    </div>
+    <div class="field-row">
+        {{ render_text_field(form.quantity_on_hand) }}
+        {{ render_text_field(form.quantity_on_order) }}
+    </div>
+    <div class="field-row">
+        {{ render_text_field(form.min_quantity) }}
+        {{ render_text_field(form.max_quantity) }}
+    </div>
+    <div class="field-row">
+        {{ render_text_field(form.cost, placeholder='0.00') }}
+        {{ render_text_field(form.list_price, placeholder='0.00') }}
+        {{ render_text_field(form.sold_price, placeholder='0.00') }}
+    </div>
+    <fieldset class="sites">
+        <legend>Listed on</legend>
+        <div id="site-rows">
+            {% for entry in form.listings %}{{ site_row(entry.form) }}{% endfor %}
+        </div>
+        <template id="site-row-template">{{ site_row(form.blank_listing) }}</template>
+        <button type="button" class="clicky-secondary btn-small" id="add-site">Add site</button>
+    </fieldset>
+    {{ render_textarea(form.description) }}
+    <div class="form__group">
+        {{ form.images.label(class_="form__label") }}
+        {{ form.images(class_="form__field", id="images", accept="image/png,image/jpeg,image/gif,image/webp") }}
+        <small>PNG, JPG, GIF or WebP, up to 10MB each and 50MB at a time</small>
+        <div id="image-preview" class="photo-grid"></div>
+    </div>
+    <div class="form-actions">
+        <button type="button" class="clicky-secondary" onclick="window.location.href='{{ url_for('listing.view_listing', listing_id=listing.id) if listing else url_for('listing.list_listings') }}'">Cancel</button>
+        {{ form.submit(class="clicky-success") }}
+    </div>
+</form>
+{% endblock %}
+
+{% block endjs %}
+<script src="{{ url_for('static', filename='js/listings.js') }}"></script>
+{% endblock %}

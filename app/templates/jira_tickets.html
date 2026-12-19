@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+
+{% block title %}jira tickets{% endblock %}
+
+{% block js %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/listings.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header"><h1>JIRA tickets</h1></div>
+
+<form method="GET" class="panel jql-form">
+    <label for="jql">JQL</label>
+    <input type="text" id="jql" name="jql" value="{{ jql }}">
+    <button type="submit" class="clicky-primary">Search</button>
+</form>
+
+<div class="panel table-scroll">
+    {% if issues %}
+    <table class="data-table">
+        <thead><tr><th>Ticket</th><th>Summary</th><th>Status</th><th>Created</th><th></th></tr></thead>
+        <tbody>
+            {% for issue in issues %}
+            <tr>
+                <td><a href="{{ config.JIRA_SITE_URL }}/browse/{{ issue.key }}" target="_blank" rel="noopener">{{ issue.key }}</a></td>
+                <td>{{ issue.fields.summary }}</td>
+                <td>{{ issue.fields.status.name }}</td>
+                <td>{{ issue.fields.created[:10] }}</td>
+                <td>
+                    {% if issue.key in listing_ids %}
+                    <button type="button" class="clicky-secondary btn-small" onclick="window.location.href='{{ url_for('listing.view_listing', listing_id=listing_ids[issue.key]) }}'">View listing</button>
+                    {% else %}
+                    <button type="button" class="clicky-success btn-small" onclick="window.location.href='{{ url_for('listing.new_listing', issue_key=issue.key) }}'">Create listing</button>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-state">No tickets found.</p>
+    {% endif %}
+</div>
+{% endblock %}

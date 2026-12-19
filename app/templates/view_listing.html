@@ -1,0 +1,127 @@
+{% extends "layout.html" %}
+{% from "macros/fields.html" import render_text_field %}
+
+{% block title %}{{ listing.title }}{% endblock %}
+
+{% block js %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/listings.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header listing-header">
+    <div>
+        <h1>{{ listing.title }}</h1>
+        <span class="status-badge status-{{ listing.status|replace(' ', '-') }}">{{ listing.status }}</span>
+    </div>
+    <div class="form-actions">
+        <button type="button" class="clicky-secondary" onclick="window.location.href='{{ url_for('listing.list_listings') }}'">Back</button>
+        <button type="button" class="clicky-primary" onclick="window.location.href='{{ url_for('listing.edit_listing', listing_id=listing.id) }}'">Edit</button>
+    </div>
+</div>
+
+<section class="panel price-row">
+    <div><span>Cost</span><b>{{ listing.cost|currency or 'not set' }}</b></div>
+    <div><span>Suggested</span><b>{{ listing.suggested_price|currency or 'not set' }}</b>
+        {% if listing.price_min is not none %}<small>{{ listing.price_min|currency }} to {{ listing.price_max|currency }}</small>{% endif %}</div>
+    <div><span>Listed</span><b>{{ listing.list_price|currency or 'not set' }}</b>
+        {% if listing.listed_at %}<small>{{ listing.listed_at|localtime }}</small>{% endif %}</div>
+    <div><span>Sold</span><b>{{ listing.sold_price|currency or 'not set' }}</b>
+        {% if listing.sold_at %}<small>{{ listing.sold_at|localtime }}</small>{% endif %}</div>
+</section>
+
+<section class="panel price-row">
+    <div><span>On hand</span><b>{{ listing.quantity_on_hand }}</b></div>
+    <div><span>On order</span><b>{{ listing.quantity_on_order }}</b></div>
+    <div><span>Min</span><b>{{ 'not set' if listing.min_quantity is none else listing.min_quantity }}</b></div>
+    <div><span>Max</span><b>{{ 'not set' if listing.max_quantity is none else listing.max_quantity }}</b></div>
+</section>
+
+<section class="panel">
+    <h2>Listed on</h2>
+    {% if listing.listings %}
+    <dl class="details">
+        {% for link in listing.listings %}<dt>{{ link.site|site_name }}</dt><dd><a href="{{ link.url }}" target="_blank" rel="noopener">{{ link.url }}</a></dd>{% endfor %}
+    </dl>
+    {% else %}
+    <p class="empty-state">Not on any site yet. Add one from Edit.</p>
+    {% endif %}
+</section>
+
+<section class="panel">
+    <h2>Details</h2>
+    <dl class="details">
+        {% if listing.condition %}<dt>Condition</dt><dd>{{ listing.condition }}</dd>{% endif %}
+        {% if listing.category %}<dt>Category</dt><dd>{{ listing.category }}</dd>{% endif %}
+        {% if listing.measurements %}<dt>Measurements</dt><dd>{{ listing.measurements }}</dd>{% endif %}
+        {% if listing.jira_issue_key %}<dt>JIRA ticket</dt><dd><a href="{{ config.JIRA_SITE_URL }}/browse/{{ listing.jira_issue_key }}" target="_blank" rel="noopener">{{ listing.jira_issue_key }}</a></dd>{% endif %}
+        <dt>Created</dt><dd>{{ listing.created_at|localtime }}</dd>
+        <dt>Updated</dt><dd>{{ listing.updated_at|localtime }}</dd>
+    </dl>
+    {% if listing.description %}<p class="listing-description">{{ listing.description }}</p>{% endif %}
+</section>
+
+<section class="panel">
+    <h2>Photos</h2>
+    {% if listing.images %}
+    <div class="photo-grid">
+        {% for image in listing.images %}
+        <figure>
+            <a href="{{ url_for('listing.listing_image', filename=image.filename) }}" target="_blank"><img src="{{ url_for('listing.listing_image', filename=image.filename) }}" alt="Photo {{ loop.index }} of {{ listing.title }}" loading="lazy"></a>
+            <button type="button" class="clicky-danger btn-small js-delete" data-confirm="Delete this photo? This cannot be undone."
+                    data-url="{{ url_for('listing.delete_image', listing_id=listing.id, image_id=image.id) }}">Delete</button>
+        </figure>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-state">No photos yet. Add some from Edit.</p>
+    {% endif %}
+</section>
+
+<section class="panel">
+    <div class="listing-header">
+        <h2>Comparables ({{ listing.sources|length }})</h2>
+        <div class="form-actions">
+            {% if listing.sources %}
+            <button type="button" class="clicky-danger js-delete" data-confirm="Delete every comparable? Suggested pricing will be cleared."
+                    data-url="{{ url_for('listing.delete_all_sources', listing_id=listing.id) }}">Delete all</button>
+            {% endif %}
+            <button type="button" class="clicky-primary" id="research" data-url="{{ url_for('listing.research', listing_id=listing.id) }}"
+                    {% if listing.status == 'researching' %}disabled{% endif %}>Search Craigslist</button>
+        </div>
+    </div>
+    <p id="research-status" role="status">{% if listing.status == 'researching' %}Research is running. Refresh in a minute. If it seems stuck, change the status from Edit.{% endif %}</p>
+
+    <div class="source-grid">
+        {% for source in listing.sources %}
+        <article class="source-card">
+            {% if source.image_url %}<img src="{{ source.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+            <h3><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.title }}</a></h3>
+            <b>{{ source.price|currency or 'No price' }}</b>
+            <small>{{ [source.location, source.condition, source.measurements, source.posted_date]|select|join(' · ') }}</small>
+            {% if source.description %}<p>{{ source.description|truncate(200) }}</p>{% endif %}
+            <button type="button" class="clicky-danger btn-small js-delete" data-confirm="Delete this comparable? Pricing will be recalculated."
+                    data-url="{{ url_for('listing.delete_source', listing_id=listing.id, source_id=source.id) }}">Delete</button>
+        </article>
+        {% endfor %}
+    </div>
+
+    <details {% if form.errors %}open{% endif %}>
+        <summary>Add a comparable by hand</summary>
+        <form method="POST" action="{{ url_for('listing.add_source', listing_id=listing.id) }}" class="listing-form">
+            {{ form.hidden_tag() }}
+            {{ render_text_field(form.url, placeholder='https://') }}
+            {{ render_text_field(form.title) }}
+            <div class="field-row">
+                {{ render_text_field(form.price, placeholder='0.00') }}
+                {{ render_text_field(form.location) }}
+                {{ render_text_field(form.condition) }}
+            </div>
+            <div class="form-actions">{{ form.submit(class="clicky-success") }}</div>
+        </form>
+    </details>
+</section>
+{% endblock %}
+
+{% block endjs %}
+<script src="{{ url_for('static', filename='js/listings.js') }}"></script>
+{% endblock %}

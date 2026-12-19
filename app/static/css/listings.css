@@ -1,0 +1,263 @@
+/* Listings and JIRA ticket pages */
+
+.panel {
+  background: var(--bg-light);
+  color: var(--text);
+  border: 1px solid var(--border-muted);
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 1.2em;
+}
+
+.listing-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.listing-header h1 {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+/* Status filters and badges */
+.status-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.content .status-filter,
+.content .status-filter:visited {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--bg);
+  text-decoration: none;
+}
+
+.content .status-filter:hover,
+.content .status-filter.selected {
+  background: var(--bg-light);
+  color: var(--text);
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--text-muted);
+  color: var(--bg-light);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.status-researching { background: var(--info); }
+.status-on-hold { background: var(--warning); }
+.status-ready { background: var(--primary); }
+.status-listed { background: var(--secondary); }
+.status-sold { background: var(--success); }
+
+/* Tables */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.data-table tbody tr:hover {
+  background: var(--bg);
+}
+
+.data-table .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table small {
+  display: block;
+  color: var(--text-muted);
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  margin-top: 16px;
+}
+
+.empty-state {
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Detail page */
+.price-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px;
+}
+
+.price-row div {
+  display: flex;
+  flex-direction: column;
+}
+
+.price-row b {
+  font-size: 1.8em;
+}
+
+.price-row span,
+.price-row small,
+.details dt {
+  color: var(--text-muted);
+}
+
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 20px;
+  margin: 0;
+}
+
+.details dd {
+  margin: 0;
+}
+
+.listing-description {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.photo-grid,
+.source-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.photo-grid figure {
+  margin: 0;
+}
+
+.photo-grid img,
+.source-card img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.source-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border-muted);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.source-card h3,
+.source-card p {
+  margin: 0;
+  font-size: 1em;
+}
+
+.source-card button {
+  margin-top: auto;
+}
+
+/* Forms: unlike the login page, these show their labels */
+.listing-form .form__label {
+  position: static;
+}
+
+.listing-form .form__group {
+  flex: 1 1 180px;
+  margin: 0 0 16px;
+}
+
+.listing-form .form__field,
+.listing-form textarea.form__field {
+  display: block;
+  width: 100%;
+  margin: 4px 0 0;
+}
+
+.listing-form .form__error {
+  color: var(--danger);
+}
+
+.listing-form .form-actions {
+  justify-content: flex-end;
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+/* Sites an item is listed on */
+.sites {
+  margin: 0 0 16px;
+  border: 1px solid var(--border-muted);
+  border-radius: 8px;
+}
+
+.site-row {
+  align-items: flex-start;
+}
+
+.site-row .form__group:nth-child(2) {
+  flex-grow: 3;
+}
+
+.site-row input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.site-row button {
+  margin-top: 24px;
+}
+
+summary {
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+
+.jql-form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.jql-form input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}

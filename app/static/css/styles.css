@@ -1,0 +1,514 @@
+/* ============================================
+   INVENTORIAL - MAIN STYLESHEET
+   ============================================
+   Architecture: Flask with Blueprint pattern
+   Design System: OKLCH color space for consistent, perceptually uniform colors
+   ============================================ */
+
+
+/* ============================================
+   CSS CUSTOM PROPERTIES (VARIABLES)
+   ============================================ */
+
+/* OKLCH Color System Variables */
+:root {
+  /* Background Colors - Darkest to Lightest */
+  --bg-extra-dark: oklch(0.18 0.08 155);  /* Darkest background ~hsl(145, 50%, 10%) */
+  --bg-dark: oklch(0.42 0.05 145);         /* Dark background ~hsl(145, 30%, 25%) */
+  --bg: oklch(0.96 0.04 145);              /* Mid-level background */
+  --bg-light: oklch(1 0.04 145);           /* Lightest background (elevated elements) */
+
+  /* Text Colors */
+  --text: oklch(0.15 0.08 145);            /* Primary text (darkest) */
+  --text-muted: oklch(0.4 0.08 145);       /* Secondary text (muted) */
+
+  /* Utility Colors */
+  --highlight: oklch(1 0.08 145);          /* White highlight for borders */
+  --border: oklch(0.6 0.08 145);           /* Standard border */
+  --border-muted: oklch(0.7 0.08 145);     /* Subtle border */
+
+  /* Brand Colors */
+  --primary: oklch(0.4 0.1 145);           /* Green brand color */
+  --secondary: oklch(0.4 0.1 325);         /* Purple/magenta accent */
+
+  /* Semantic Colors */
+  --danger: oklch(0.5 0.08 30);            /* Red/orange (errors, delete) */
+  --warning: oklch(0.5 0.08 100);          /* Yellow (warnings, drafts) */
+  --success: oklch(0.5 0.08 160);          /* Green (success, publish) */
+  --info: oklch(0.5 0.08 260);             /* Blue (information) */
+  --draft: oklch(0.6 0.1 62);              /* Orange (drafts) */
+}
+
+
+/* ============================================
+   BASE STYLES
+   ============================================ */
+
+body, html {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-extra-dark);
+  font-family: "Share Tech", sans-serif;
+  font-weight: 400;
+  font-style: normal;
+}
+
+/* Link Styles */
+a {
+  color: var(--primary);
+}
+
+a:visited {
+  color: var(--secondary);
+}
+
+/* Content Area Link Overrides */
+.content a {
+  color: var(--text);
+}
+
+.content a:visited {
+  color: var(--text-muted);
+}
+
+/* List Attribute Labels */
+ul[aria-label]::before {
+  content: attr(aria-label);
+  font-size: 120%;
+  font-weight: bold;
+  margin-left: -15px;
+  display: block;
+}
+
+
+/* ============================================
+   LAYOUT STRUCTURE
+   ============================================ */
+
+/* Main Container - Full viewport height flex container */
+#main-container {
+  display: flex;
+  height: 100vh;
+  flex-direction: column;
+}
+
+/* Header */
+#main-header {
+  height: 86px;
+}
+
+/* Footer */
+#main-footer {
+  color: var(--text-muted);
+}
+
+/* Banner Image */
+#banner {
+  width: 100%;
+  height: 464px;
+  background-image: url(../img/yurt-banner.webp);
+  background-color: var(--bg-extra-dark);
+  background-size: cover;
+  background-position-x: right;
+  background-position-y: top;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0px -15px 26px 26px var(--bg-extra-dark);
+  background-blend-mode: normal;
+}
+
+/* Main Content Area */
+.main-content {
+  display: flex;
+  flex: 4 0 50px;
+  min-width: 0;
+}
+
+.content {
+  flex: 2 1 500px;
+  margin-left: 8px;
+  background-color: oklch(from var(--bg-dark) l c h / 0.81);
+  color: var(--text);
+  padding: 16px;
+  border: 1px solid var(--text-muted);
+  box-shadow:
+    0 1px 2px oklch(0 0 0 / 0.1),
+    0 4px 8px oklch(0 0 0 / 0.05);
+  border-radius: 12px;
+}
+
+
+/* ============================================
+   FLASH MESSAGES / ALERTS
+   ============================================ */
+
+.flash-messages {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  padding: 12px 20px;
+  margin-bottom: 15px;
+  border: 1px solid transparent;
+  z-index: 9999; /* Ensures flash messages appear on top */
+}
+
+.flash-messages .alert {
+  margin-bottom: 10px;
+  box-shadow: 0 2px 6px oklch(0 0 0 / 0.2);
+  padding: 12px 20px;
+  border-radius: 4px;
+  font-weight: bold;
+  transition: opacity 0.5s ease, transform 0.5s ease;
+  color: var(--bg-light);
+}
+
+/* Alert Type Styles */
+.alert-success {
+  background-color: var(--success);
+  border-color: oklch(from var(--success) calc(l + 0.2) c h);
+}
+
+.alert-warning {
+  background-color: var(--warning);
+  border-color: oklch(from var(--warning) calc(l + 0.2) c h);
+}
+
+.alert-danger {
+  background-color: var(--danger);
+  border-color: oklch(from var(--danger) calc(l + 0.2) c h);
+}
+
+.alert-info {
+  background-color: var(--info);
+  border-color: oklch(from var(--info) calc(l + 0.2) c h);
+}
+
+.flash-messages .close-btn {
+  position: relative;
+  top: 0px;
+  right: -5px;
+  cursor: pointer;
+}
+
+
+/* ============================================
+   NAVIGATION SIDEBAR
+   ============================================ */
+
+.sidebar {
+  flex: 0 1 200px;
+  max-width: 200px;
+  min-width: 58px;
+  background-color: var(--bg-light);
+  color: var(--text);
+  padding: 15px;
+  border: 1px solid var(--border);
+  box-shadow:
+    0 2px 4px oklch(0 0 0 / 0.15),
+    0 8px 16px oklch(0 0 0 / 0.1);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  min-height: 300px;
+}
+
+.sidebar h2 {
+  font-size: 18px;
+  color: var(--text);
+}
+
+.sidebar ul {
+  list-style-type: none;
+  padding: 0;
+}
+
+.sidebar ul li {
+  margin: 10px 0;
+}
+
+/* Selected Menu Item Indicators */
+.sidebar ul li.selected::before {
+  content: "• ";
+}
+
+.sidebar ul li.selected::after {
+  content: " •";
+}
+
+.sidebar ul li a {
+  text-decoration: none;
+  color: var(--text-muted);
+  font-size: 16px;
+}
+
+.sidebar ul li a:hover {
+  color: var(--primary);
+}
+
+/* Admin Navigation - Anchored to Bottom */
+.nav-admin {
+  margin-top: auto;
+  padding-top: 15px;
+  border-top: 2px solid var(--border);
+}
+
+/* Right Sidebar (not always visible) */
+#right-sidebar {
+  flex: 1 1 400px;
+  min-width: 0px;
+}
+
+
+/* ============================================
+   SHARED COMPONENTS
+   ============================================ */
+
+/* Page heading, sits directly on the dark content panel */
+.page-header {
+  color: var(--bg);
+}
+
+/* Form Actions Container */
+.form-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+
+/* ============================================
+   FORMS
+   ============================================ */
+
+.form__group {
+  margin-left: 4%;
+  margin-bottom: 16px;
+}
+
+/* Hide labels visually but keep for accessibility (screen readers) */
+.form__label {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* General Form Field Styling */
+.form__field,
+input[type="text"],
+input[type="email"],
+input[type="password"],
+select.form__field {
+  margin-left: 1%;
+  width: 90%;
+  padding: 14px 16px;
+  border: 2px solid var(--border);
+  border-radius: 5px;
+  font-family: "Share Tech Mono", sans-serif;
+  font-size: 16px;
+  color: var(--text);
+  background-color: var(--bg-light);
+  box-sizing: border-box;
+}
+
+.form__field:focus,
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+select.form__field:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px oklch(from var(--primary) l c h / 0.2);
+}
+
+/* Placeholder Styling */
+.form__field::placeholder,
+input[type="text"]::placeholder,
+input[type="email"]::placeholder,
+input[type="password"]::placeholder {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+/* Textarea Fields */
+textarea.form__field {
+  margin-left: 1%;
+  width: 90%;
+  height: 150px;
+  padding: 14px 16px;
+  border: 2px solid var(--border);
+  border-radius: 5px;
+  font-family: "Share Tech Mono", sans-serif;
+  font-size: 16px;
+  color: var(--text);
+  background-color: var(--bg-light);
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+textarea.form__field:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px oklch(from var(--primary) l c h / 0.2);
+}
+
+textarea.form__field::placeholder {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.form__submit {
+  float: right;
+  margin-bottom: 8px;
+  margin-right: 8px;
+}
+
+/* Required Field Asterisk */
+.required-asterisk {
+  color: var(--danger);
+  font-weight: bold;
+  margin-left: 4px;
+}
+
+/* Image Fields Row */
+.image-fields-row {
+  display: flex;
+  flex-direction: row;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.image-fields-row .form__group {
+  flex: 1;
+  min-width: 200px;
+}
+
+/* Form Loading States */
+.spinner-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: oklch(from var(--bg-dark) l c h / 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  border-radius: 5px;
+}
+
+.spinner-container {
+  text-align: center;
+  color: var(--primary);
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+  font-size: 40px;
+  color: var(--primary);
+  margin: 0 auto 15px;
+  display: block;
+}
+
+.loading-text {
+  font-size: 16px;
+  font-family: "Share Tech", sans-serif;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.form-disabled {
+  position: relative;
+}
+
+.form-disabled .form__field {
+  opacity: 0.6;
+  background-color: #f0f0f0;
+}
+
+.form-disabled .form__submit {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+
+/* ============================================
+   MOBILE RESPONSIVE SIDEBAR
+   ============================================ */
+
+/* Sidebar Toggle Button (hidden by default) */
+#sidebar-toggle {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  /* Off-canvas Sidebar */
+  .sidebar {
+    position: fixed;
+    top: 60px;
+    left: -250px; /* Hidden by default */
+    width: 250px;
+    background-color: rgba(255, 255, 255, 0.95);
+    box-shadow: 2px 0 8px rgba(0, 0, 0, 0.4);
+    transition: left 0.3s ease;
+    z-index: 1000;
+    padding: 15px;
+    overflow-y: auto;
+  }
+
+  .sidebar.active {
+    left: 0;
+  }
+
+  /* Overlay for mobile menu */
+  #overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.4);
+    display: none;
+    z-index: 999;
+  }
+
+  #overlay.show {
+    display: block;
+  }
+
+  /* Show toggle button on mobile */
+  #sidebar-toggle {
+    display: block;
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    font-size: 24px;
+    background: none;
+    border: none;
+    color: white;
+    cursor: pointer;
+    z-index: 1100;
+  }
+
+  /* Hide right sidebar on mobile */
+  #right-sidebar {
+    display: none;
+  }
+}
+
+.form-container h2 {
+  color: var(--bg);
+}
+
+#login-form {
+  width: 500px;
+}

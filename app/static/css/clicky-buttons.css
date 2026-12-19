@@ -1,0 +1,240 @@
+/* ============================================
+   CLICKY BUTTONS - PIXEL ART BUTTON SYSTEM
+   ============================================
+   Inspired by retro pixel art and 8-bit aesthetics
+   Features: Sharp corners, pixel shadow effects, retro vibe
+   ============================================ */
+
+/* PRIMARY BUTTON STYLE - For main actions */
+.clicky-primary {
+    background: var(--primary);
+    color: var(--bg-light);
+    font-weight: 800;
+    height: 44px;
+    cursor: pointer;
+    border: 3px solid oklch(from var(--primary) calc(l - 0.15) c h);
+    border-radius: 4px; /* Subtle rounded corners for retro-modern aesthetic */
+    box-shadow:
+        3px 0 0 0 oklch(from var(--primary) calc(l - 0.15) c h),
+        0 3px 0 0 oklch(from var(--primary) calc(l - 0.15) c h),
+        3px 3px 0 0 oklch(from var(--primary) calc(l - 0.15) c h),
+        6px 6px 0 0 oklch(0 0 0 / 0.3);
+    padding: 0 24px;
+    font-size: 16px;
+    font-family: "Share Tech Mono", monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: all 0.1s ease;
+}
+
+.clicky-primary:active {
+    transform: translate(3px, 3px);
+    box-shadow:
+        1px 0 0 0 oklch(from var(--primary) calc(l - 0.15) c h),
+        0 1px 0 0 oklch(from var(--primary) calc(l - 0.15) c h),
+        1px 1px 0 0 oklch(from var(--primary) calc(l - 0.15) c h);
+}
+
+.clicky-primary:hover:not(:active) {
+    transform: translate(2px, 2px);
+    box-shadow:
+        2px 0 0 0 oklch(from var(--primary) calc(l - 0.15) c h),
+        0 2px 0 0 oklch(from var(--primary) calc(l - 0.15) c h),
+        2px 2px 0 0 oklch(from var(--primary) calc(l - 0.15) c h),
+        4px 4px 0 0 oklch(0 0 0 / 0.3);
+}
+
+/* SECONDARY BUTTON STYLE - For cancel/secondary actions */
+.clicky-secondary {
+    background-color: var(--bg-light);
+    color: var(--text);
+    border-radius: 4px; /* Subtle rounded corners for retro-modern aesthetic */
+    border: 3px solid var(--border);
+    box-shadow:
+        3px 0 0 0 var(--border),
+        0 3px 0 0 var(--border),
+        3px 3px 0 0 var(--border),
+        6px 6px 0 0 oklch(0 0 0 / 0.2);
+    font-weight: 800;
+    height: 44px;
+    cursor: pointer;
+    padding: 0 24px;
+    font-size: 16px;
+    font-family: "Share Tech Mono", monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: all 0.1s ease;
+}
+
+.clicky-secondary:hover {
+    background-color: var(--bg);
+    transform: translate(2px, 2px);
+    box-shadow:
+        2px 0 0 0 var(--border),
+        0 2px 0 0 var(--border),
+        2px 2px 0 0 var(--border),
+        4px 4px 0 0 oklch(0 0 0 / 0.2);
+}
+
+.clicky-secondary:active {
+    transform: translate(3px, 3px);
+    box-shadow:
+        1px 0 0 0 var(--border),
+        0 1px 0 0 var(--border),
+        1px 1px 0 0 var(--border);
+    background-color: var(--bg);
+}
+
+/* SUCCESS/POSITIVE BUTTON - For positive actions */
+.clicky-success {
+    background: var(--success);
+    color: var(--bg-light);
+    font-weight: 800;
+    height: 44px;
+    cursor: pointer;
+    border: 3px solid oklch(from var(--success) calc(l - 0.15) c h);
+    border-radius: 4px; /* Subtle rounded corners for retro-modern aesthetic */
+    box-shadow:
+        3px 0 0 0 oklch(from var(--success) calc(l - 0.15) c h),
+        0 3px 0 0 oklch(from var(--success) calc(l - 0.15) c h),
+        3px 3px 0 0 oklch(from var(--success) calc(l - 0.15) c h),
+        6px 6px 0 0 oklch(0 0 0 / 0.3);
+    padding: 0 24px;
+    font-size: 16px;
+    font-family: "Share Tech Mono", monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: all 0.1s ease;
+}
+
+.clicky-success:active {
+    transform: translate(3px, 3px);
+    box-shadow:
+        1px 0 0 0 oklch(from var(--success) calc(l - 0.15) c h),
+        0 1px 0 0 oklch(from var(--success) calc(l - 0.15) c h),
+        1px 1px 0 0 oklch(from var(--success) calc(l - 0.15) c h);
+}
+
+.clicky-success:hover:not(:active) {
+    transform: translate(2px, 2px);
+    box-shadow:
+        2px 0 0 0 oklch(from var(--success) calc(l - 0.15) c h),
+        0 2px 0 0 oklch(from var(--success) calc(l - 0.15) c h),
+        2px 2px 0 0 oklch(from var(--success) calc(l - 0.15) c h),
+        4px 4px 0 0 oklch(0 0 0 / 0.3);
+}
+
+/* DANGER BUTTON - For destructive actions */
+.clicky-danger {
+    background: var(--danger);
+    color: var(--bg-light);
+    font-weight: 800;
+    height: 44px;
+    cursor: pointer;
+    border: 3px solid oklch(from var(--danger) calc(l - 0.15) c h);
+    border-radius: 4px; /* Subtle rounded corners for retro-modern aesthetic */
+    box-shadow:
+        3px 0 0 0 oklch(from var(--danger) calc(l - 0.15) c h),
+        0 3px 0 0 oklch(from var(--danger) calc(l - 0.15) c h),
+        3px 3px 0 0 oklch(from var(--danger) calc(l - 0.15) c h),
+        6px 6px 0 0 oklch(0 0 0 / 0.3);
+    padding: 0 24px;
+    font-size: 16px;
+    font-family: "Share Tech Mono", monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: all 0.1s ease;
+}
+
+.clicky-danger:active {
+    transform: translate(3px, 3px);
+    box-shadow:
+        1px 0 0 0 oklch(from var(--danger) calc(l - 0.15) c h),
+        0 1px 0 0 oklch(from var(--danger) calc(l - 0.15) c h),
+        1px 1px 0 0 oklch(from var(--danger) calc(l - 0.15) c h);
+}
+
+.clicky-danger:hover:not(:active) {
+    transform: translate(2px, 2px);
+    box-shadow:
+        2px 0 0 0 oklch(from var(--danger) calc(l - 0.15) c h),
+        0 2px 0 0 oklch(from var(--danger) calc(l - 0.15) c h),
+        2px 2px 0 0 oklch(from var(--danger) calc(l - 0.15) c h),
+        4px 4px 0 0 oklch(0 0 0 / 0.3);
+}
+
+/* DRAFT BUTTON - For draft/save actions */
+.clicky-draft {
+    background: var(--draft);
+    color: var(--bg-light);
+    font-weight: 800;
+    height: 44px;
+    cursor: pointer;
+    border: 3px solid oklch(from var(--draft) calc(l - 0.15) c h);
+    border-radius: 4px; /* Subtle rounded corners for retro-modern aesthetic */
+    box-shadow:
+        3px 0 0 0 oklch(from var(--draft) calc(l - 0.15) c h),
+        0 3px 0 0 oklch(from var(--draft) calc(l - 0.15) c h),
+        3px 3px 0 0 oklch(from var(--draft) calc(l - 0.15) c h),
+        6px 6px 0 0 oklch(0 0 0 / 0.3);
+    padding: 0 24px;
+    font-size: 16px;
+    font-family: "Share Tech Mono", monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: all 0.1s ease;
+}
+
+.clicky-draft:active {
+    transform: translate(3px, 3px);
+    box-shadow:
+        1px 0 0 0 oklch(from var(--draft) calc(l - 0.15) c h),
+        0 1px 0 0 oklch(from var(--draft) calc(l - 0.15) c h),
+        1px 1px 0 0 oklch(from var(--draft) calc(l - 0.15) c h);
+}
+
+.clicky-draft:hover:not(:active) {
+    transform: translate(2px, 2px);
+    box-shadow:
+        2px 0 0 0 oklch(from var(--draft) calc(l - 0.15) c h),
+        0 2px 0 0 oklch(from var(--draft) calc(l - 0.15) c h),
+        2px 2px 0 0 oklch(from var(--draft) calc(l - 0.15) c h),
+        4px 4px 0 0 oklch(0 0 0 / 0.3);
+}
+
+/* UTILITY CLASSES */
+.btn-full-width {
+    width: 100%;
+}
+
+.btn-large {
+    height: 52px;
+    font-size: 18px;
+}
+
+.btn-small {
+    height: 36px;
+    font-size: 14px;
+    padding: 0 16px;
+}
+
+/* DISABLED STATE */
+.clicky-primary:disabled,
+.clicky-secondary:disabled,
+.clicky-success:disabled,
+.clicky-danger:disabled,
+.clicky-draft:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none;
+}
+
+.clicky-primary:disabled:hover,
+.clicky-secondary:disabled:hover,
+.clicky-success:disabled:hover,
+.clicky-danger:disabled:hover,
+.clicky-draft:disabled:hover {
+    filter: none;
+    background-color: inherit;
+}
