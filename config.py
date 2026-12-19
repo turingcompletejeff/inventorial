@@ -26,6 +26,13 @@ class Config:
   TIMEZONE = "America/New_York"
   # vermont, newhampshire or boston
   CRAIGSLIST_REGION = os.environ.get('CRAIGSLIST_REGION') or 'vermont'
+  # eBay Browse API keyset, from https://developer.ebay.com/my/keys (App ID and Cert ID)
+  EBAY_CLIENT_ID = os.environ.get('EBAY_CLIENT_ID')
+  EBAY_CLIENT_SECRET = os.environ.get('EBAY_CLIENT_SECRET')
+  # production or sandbox, matching the keyset
+  EBAY_ENV = os.environ.get('EBAY_ENV') or 'production'
+  EBAY_MARKETPLACE = os.environ.get('EBAY_MARKETPLACE') or 'EBAY_US'
+  EBAY_TIMEOUT = int(os.environ.get('EBAY_TIMEOUT') or 10) # seconds
   JIRA_SITE_URL = os.environ.get('JIRA_SITE_URL', '').rstrip('/')
   JIRA_EMAIL = os.environ.get('JIRA_EMAIL')
   JIRA_API_TOKEN = os.environ.get('JIRA_API_TOKEN')

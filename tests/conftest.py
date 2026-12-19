@@ -45,6 +45,12 @@ class TestConfig(Config):
     JIRA_LABEL = 'LISTING'
     JIRA_TIMEOUT = 10
     JIRA_WRITE_BACK = False
+    # Fake eBay keys, so tests never use the ones in .env
+    EBAY_CLIENT_ID = 'fake-ebay-id'
+    EBAY_CLIENT_SECRET = 'fake-ebay-secret'
+    EBAY_ENV = 'production'
+    EBAY_MARKETPLACE = 'EBAY_US'
+    EBAY_TIMEOUT = 10
     SERVER_NAME = 'localhost.localdomain'  # Required for url_for outside request context
 
 

@@ -85,10 +85,19 @@
             <button type="button" class="clicky-danger js-delete" data-confirm="Delete every comparable? Suggested pricing will be cleared."
                     data-url="{{ url_for('listing.delete_all_sources', listing_id=listing.id) }}">Delete all</button>
             {% endif %}
-            <button type="button" class="clicky-primary" id="research" data-url="{{ url_for('listing.research', listing_id=listing.id) }}"
-                    {% if listing.status == 'researching' %}disabled{% endif %}>Search Craigslist</button>
         </div>
     </div>
+    <form id="research-form" class="research-form" data-url="{{ url_for('listing.research', listing_id=listing.id) }}">
+        <label for="research-query">Search for</label>
+        <input type="text" id="research-query" name="query" maxlength="200" placeholder="{{ listing.title }}"
+               title="Leave empty to search for the title">
+        <button type="submit" class="clicky-primary js-research" data-site="craigslist"
+                {% if listing.status == 'researching' %}disabled{% endif %}>Search Craigslist</button>
+        <button type="submit" class="clicky-primary js-research" data-site="ebay"
+                {% if listing.status == 'researching' %}disabled{% endif %}>Search eBay</button>
+        <button type="button" class="clicky-secondary" id="search-facebook"
+                data-url="https://www.facebook.com/marketplace/search/?query=">Open in Facebook Marketplace</button>
+    </form>
     <p id="research-status" role="status">{% if listing.status == 'researching' %}Research is running. Refresh in a minute. If it seems stuck, change the status from Edit.{% endif %}</p>
 
     <div class="source-grid">

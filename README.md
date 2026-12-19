@@ -25,6 +25,14 @@ Set `JIRA_SITE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN` in `.env`, then open **ji
 It lists tickets matching `JIRA_PROJECT`, `JIRA_TODO_STATUS` and `JIRA_LABEL`, and each can become a listing.
 With `JIRA_WRITE_BACK=True`, the ticket gets a comment when its item is listed or sold. It is off by default.
 
+## Comparables
+
+A listing's page searches Craigslist (`CRAIGSLIST_REGION`) or eBay for comparables. The search box defaults to the title.
+For eBay, create a keyset at https://developer.ebay.com/my/keys and set `EBAY_CLIENT_ID` (App ID) and
+`EBAY_CLIENT_SECRET` (Cert ID) in `.env`, with `EBAY_ENV=sandbox` for a sandbox keyset. Then run `docker compose up -d` again.
+eBay results are active listings, so their prices are asking prices, not sold prices.
+Facebook Marketplace can't be searched from the app, so its button opens Facebook's own search in a new tab.
+
 ## Project structure
 
 ```

@@ -261,3 +261,16 @@ summary {
   flex: 1;
   min-width: 0;
 }
+
+.research-form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.research-form input[type="text"] {
+  flex: 1;
+  min-width: 200px;
+}

@@ -18,10 +18,21 @@ $(function() {
       });
   });
 
-  $("#research").on("click", function() {
-    const $button = $(this).prop("disabled", true);
-    const $status = $("#research-status").text("Searching Craigslist. This can take a minute...");
-    $.post($button.data("url"))
+  // An empty query box searches for the listing's title, shown as its placeholder
+  function researchQuery() {
+    const $query = $("#research-query");
+    return $query.val().trim() || $query.attr("placeholder");
+  }
+
+  // Pressing Enter in the box searches Craigslist, the first button
+  $("#research-form").on("submit", function(e) {
+    e.preventDefault();
+    const submitter = e.originalEvent && e.originalEvent.submitter;
+    const site = $(submitter).data("site") || "craigslist";
+    const $button = $(".js-research").prop("disabled", true);
+    const $status = $("#research-status").text(site === "ebay"
+      ? "Searching eBay..." : "Searching Craigslist. This can take a minute...");
+    $.post($(this).data("url"), {query: $("#research-query").val().trim(), site: site})
       .done(data => {
         if (data.added) {
           location.reload();
@@ -34,6 +45,11 @@ $(function() {
         $status.text(errorMessage(xhr));
         $button.prop("disabled", false);
       });
+  });
+
+  // Facebook doesn't allow searching it from the app, so open its own search in a new tab
+  $("#search-facebook").on("click", function() {
+    window.open($(this).data("url") + encodeURIComponent(researchQuery()), "_blank", "noopener");
   });
 
   // Sites an item is listed on: pick the site first, then its link can be filled in
