@@ -1,5 +1,7 @@
 // Rooms: rectangles on a dot grid that items are kept in. Rectangles nest by position:
 // one drawn or dropped fully inside another goes inside it, and moves with it.
+// Viewing, rooms can be clicked and items put in them. Editing changes the rooms' layout and
+// properties, and nothing is saved until Save.
 $(function() {
   const CELL = 20;  // pixels per grid cell
   const PALETTE = ["#a5d6a7", "#fff59d", "#f8bbd0", "#90caf9", "#ffcc80", "#ce93d8", "#bcaaa4"];
@@ -9,11 +11,12 @@ $(function() {
   const ctx = canvas.getContext("2d");
   const columns = $canvas.data("columns");
   const rows = $canvas.data("rows");
-  const bucketUrl = $canvas.data("bucket-url");
+  const layoutUrl = $canvas.data("layout-url");
   const listingUrl = $canvas.data("listing-url");
 
   let data = JSON.parse($("#rooms-data").text());
   let selectedId = $canvas.data("selected") || null;
+  let editing = $canvas.data("editing") === true;
   let drawInside = false;
   let drag = null;  // {type: "draw" | "move" | "resize", ...}
 
@@ -117,15 +120,18 @@ $(function() {
 
   function render() {
     ctx.clearRect(0, 0, columns * CELL, rows * CELL);
-    ctx.fillStyle = "#fbfbf8";
-    ctx.fillRect(0, 0, columns * CELL, rows * CELL);
 
-    ctx.fillStyle = "#9a9a90";
-    for (let x = 0; x <= columns; x++) {
-      for (let y = 0; y <= rows; y++) {
-        ctx.beginPath();
-        ctx.arc(x * CELL, y * CELL, 1.2, 0, Math.PI * 2);
-        ctx.fill();
+    // The grid only shows while editing. Viewing leaves the background clear
+    if (editing) {
+      ctx.fillStyle = "#fbfbf8";
+      ctx.fillRect(0, 0, columns * CELL, rows * CELL);
+      ctx.fillStyle = "#9a9a90";
+      for (let x = 0; x <= columns; x++) {
+        for (let y = 0; y <= rows; y++) {
+          ctx.beginPath();
+          ctx.arc(x * CELL, y * CELL, 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
@@ -170,7 +176,7 @@ $(function() {
     }
     ctx.restore();
 
-    if (selected) {
+    if (selected && editing) {
       ctx.fillStyle = "#1565c0";
       ctx.fillRect(x + w - 6, y + h - 6, 12, 12);
     }
@@ -213,7 +219,9 @@ $(function() {
     const point = pointAt(e);
     const bucket = bucketAt(point);
 
-    if (onHandle(point)) {
+    if (!editing) {
+      select(bucket ? bucket.id : null);
+    } else if (onHandle(point)) {
       const b = byId(selectedId);
       drag = {type: "resize", bucket: b, width: b.width, height: b.height};
     } else if (bucket && !drawInside && !e.shiftKey) {
@@ -230,7 +238,9 @@ $(function() {
       return;  // the document handler below follows the drag
     }
     const point = pointAt(e);
-    if (onHandle(point)) {
+    if (!editing) {
+      canvas.style.cursor = bucketAt(point) ? "pointer" : "default";
+    } else if (onHandle(point)) {
       canvas.style.cursor = "nwse-resize";
     } else if (bucketAt(point) && !drawInside && !e.shiftKey) {
       canvas.style.cursor = "move";
@@ -268,7 +278,7 @@ $(function() {
     if (finished.type === "draw") {
       const rect = drawRect(finished);
       if (rect.width && rect.height) {
-        createBucket(rect);
+        addBucket(rect);
       } else {
         // A click without a drag selects what's under it, or nothing
         const clicked = bucketAt(finished.point);
@@ -276,18 +286,24 @@ $(function() {
       }
     } else if (finished.type === "move" && (finished.dx || finished.dy)) {
       const b = finished.bucket;
-      const rect = {x: b.x + finished.dx, y: b.y + finished.dy, width: b.width, height: b.height};
-      saveBucket(b, {...rect, parent: containerFor(rect, finished.ids)});
+      finished.ids.forEach(id => {
+        byId(id).x += finished.dx;
+        byId(id).y += finished.dy;
+      });
+      b.parent_id = parentIdFor(b, finished.ids);
+      changed();
     } else if (finished.type === "resize" && (finished.width !== finished.bucket.width || finished.height !== finished.bucket.height)) {
       const b = finished.bucket;
-      const rect = {x: b.x, y: b.y, width: finished.width, height: finished.height};
-      saveBucket(b, {...rect, parent: containerFor(rect, [b.id, ...descendantIds(b.id)])});
+      b.width = finished.width;
+      b.height = finished.height;
+      b.parent_id = parentIdFor(b, [b.id, ...descendantIds(b.id)]);
+      changed();
     }
     render();
   });
 
   $canvas.on("keydown", function(e) {
-    if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+    if ((e.key === "Delete" || e.key === "Backspace") && selectedId && editing) {
       e.preventDefault();
       deleteBucket();
     } else if (e.key === "Escape") {
@@ -301,67 +317,153 @@ $(function() {
       .toggleClass("clicky-secondary", !drawInside);
   });
 
-  // ---------- Saving ----------
+  // ---------- Editing the layout ----------
+  // Edits change data.buckets in the page only. Save sends the whole layout, Cancel puts back savedBuckets.
 
-  // The server sends back every bucket and item, since a move can shift the ones inside too
-  function apply(response) {
-    data = {buckets: response.buckets, items: response.items};
-    if (!byId(selectedId)) {
-      selectedId = null;
+  let savedBuckets = null;
+  let nextNewId = -1;  // new buckets get negative ids until they are saved
+
+  function copy(buckets) {
+    return buckets.map(b => ({...b}));
+  }
+
+  function hasChanges() {
+    return editing && JSON.stringify(data.buckets) !== JSON.stringify(savedBuckets);
+  }
+
+  function changed() {
+    $("#save-rooms").text(hasChanges() ? "Save changes" : "Save");
+  }
+
+  function parentIdFor(bucket, skipIds) {
+    const parent = containerFor(bucket, skipIds);
+    return parent ? parent.id : null;
+  }
+
+  function addBucket(rect) {
+    const parent = containerFor(rect, []);
+    const bucket = {
+      id: nextNewId--, label: parent ? "New space" : "New room",
+      color: PALETTE[data.buckets.length % PALETTE.length], ...rect, parent_id: parent ? parent.id : null,
+    };
+    data.buckets.push(bucket);
+    changed();
+    select(bucket.id);
+    $("#bucket-label").trigger("focus").trigger("select");
+  }
+
+  // What was inside moves up to its parent, as the server does with items when this is saved
+  function deleteBucket() {
+    const bucket = byId(selectedId);
+    childrenOf(bucket.id).forEach(child => {
+      child.parent_id = bucket.parent_id;
+    });
+    data.buckets = data.buckets.filter(b => b !== bucket);
+    changed();
+    select(bucket.parent_id);
+  }
+
+  function setEditing(on) {
+    editing = on;
+    savedBuckets = on ? copy(data.buckets) : null;
+    drag = null;
+    $("#rooms-page").toggleClass("rooms-editing", on).toggleClass("rooms-viewing", !on);
+    const url = new URL(window.location.href);
+    if (on) {
+      url.searchParams.set("edit", "1");
+    } else {
+      url.searchParams.delete("edit");
     }
+    history.replaceState(null, "", url);
+    changed();
     render();
     showPanel();
   }
 
-  function fail(xhr) {
-    addFlashMessage("danger", errorMessage(xhr));
-    render();
-  }
+  $("#edit-rooms").on("click", () => setEditing(true));
 
-  function fields(bucket, changes) {
-    const merged = {...bucket, ...changes};
-    const parent = "parent" in changes ? changes.parent : byId(bucket.parent_id);
-    return {
-      label: merged.label, color: merged.color, x: merged.x, y: merged.y,
-      width: merged.width, height: merged.height, parent_id: parent ? parent.id : "",
-    };
-  }
-
-  function createBucket(rect) {
-    const parent = containerFor(rect, []);
-    const color = parent ? PALETTE[(data.buckets.length + 1) % PALETTE.length] : PALETTE[data.buckets.length % PALETTE.length];
-    const bucket = {label: parent ? "New space" : "New room", color: color};
-    $.post(bucketUrl, fields(bucket, {...rect, parent: parent}))
-      .done(response => {
-        selectedId = response.bucket.id;
-        apply(response);
-        $("#bucket-label").trigger("focus").trigger("select");
-      })
-      .fail(fail);
-  }
-
-  function saveBucket(bucket, changes) {
-    $.post(`${bucketUrl}/${bucket.id}`, fields(bucket, changes)).done(apply).fail(fail);
-  }
-
-  function deleteBucket() {
-    const bucket = byId(selectedId);
-    const inside = descendantIds(bucket.id).length + itemsIn(bucket.id).length;
-    const where = bucket.parent_id ? byId(bucket.parent_id).label : "no room";
-    if (!confirm(`Delete ${bucket.label}?` + (inside ? ` What's inside it moves to ${where}.` : ""))) {
+  $("#cancel-rooms").on("click", function() {
+    if (hasChanges() && !confirm("Throw away the changes to your rooms?")) {
       return;
     }
-    $.post(`${bucketUrl}/${bucket.id}/delete`)
+    data.buckets = savedBuckets;
+    if (!byId(selectedId)) {
+      selectedId = null;
+    }
+    setEditing(false);
+  });
+
+  $("#save-rooms").on("click", function() {
+    const $buttons = $("#save-rooms, #cancel-rooms").prop("disabled", true);
+    $.ajax({
+      url: layoutUrl, method: "POST", contentType: "application/json",
+      data: JSON.stringify({buckets: data.buckets}),
+    })
       .done(response => {
-        selectedId = bucket.parent_id;
-        apply(response);
+        // New buckets have their real ids now, so select by position instead
+        const selected = byId(selectedId);
+        data = {buckets: response.buckets, items: response.items};
+        const match = selected && data.buckets.find(b => b.x === selected.x && b.y === selected.y &&
+          b.width === selected.width && b.height === selected.height);
+        selectedId = match ? match.id : null;
+        setEditing(false);
       })
-      .fail(fail);
-  }
+      .fail(xhr => addFlashMessage("danger", errorMessage(xhr)))
+      .always(() => $buttons.prop("disabled", false));
+  });
+
+  window.addEventListener("beforeunload", function(e) {
+    if (hasChanges()) {
+      e.preventDefault();
+    }
+  });
+
+  // ---------- Items, on the view page ----------
 
   function moveItem(itemId, bucketId) {
-    $.post(`${listingUrl}/${itemId}/bucket`, {bucket_id: bucketId || ""}).done(apply).fail(fail);
+    $.post(`${listingUrl}/${itemId}/bucket`, {bucket_id: bucketId || ""})
+      .done(response => {
+        data = {buckets: response.buckets, items: response.items};
+        render();
+        showPanel();
+      })
+      .fail(xhr => addFlashMessage("danger", errorMessage(xhr)));
   }
+
+  // Items in the side panel can be dragged onto a room
+  $(".rooms-panel").on("dragstart", "li[data-item]", function(e) {
+    e.originalEvent.dataTransfer.setData("text/plain", $(this).attr("data-item"));
+    e.originalEvent.dataTransfer.effectAllowed = "move";
+  });
+
+  $canvas.on("dragover", function(e) {
+    if (!editing && bucketAt(pointAt(e.originalEvent))) {
+      e.preventDefault();
+    }
+  }).on("drop", function(e) {
+    e.preventDefault();
+    const bucket = bucketAt(pointAt(e.originalEvent));
+    const itemId = e.originalEvent.dataTransfer.getData("text/plain");
+    if (bucket && itemId) {
+      select(bucket.id);
+      moveItem(itemId, bucket.id);
+    }
+  });
+
+  $("#bucket-items").on("click", ".js-remove-item", function() {
+    moveItem($(this).data("id"), null);
+  });
+
+  $("#add-item").on("click", function() {
+    const id = $("#add-item-select").val();
+    if (id) {
+      moveItem(id, selectedId);
+    }
+  });
+
+  $("#new-item").on("click", function() {
+    window.location.href = $canvas.data("new-listing-url") + "?bucket_id=" + selectedId;
+  });
 
   // ---------- Side panel ----------
 
@@ -372,7 +474,7 @@ $(function() {
   }
 
   function itemRow(item, removable) {
-    const $li = $("<li>");
+    const $li = $("<li>", {"data-item": item.id, draggable: !editing});
     $("<a>", {href: `${listingUrl}/${item.id}`}).text(item.title).appendTo($li);
     $("<small>").text(` ${item.quantity} on hand`).appendTo($li);
     if (removable) {
@@ -384,8 +486,9 @@ $(function() {
 
   function showPanel() {
     const bucket = byId(selectedId);
-    $("#rooms-overview").prop("hidden", !!bucket);
+    $("#rooms-overview").prop("hidden", !!bucket || editing);
     $("#bucket-editor").prop("hidden", !bucket);
+    $("#edit-hint").prop("hidden", !!bucket || !editing);
 
     if (!bucket) {
       const loose = itemsIn(null);
@@ -406,25 +509,31 @@ $(function() {
     $("#bucket-children").empty().append(children.length
       ? children.map(child => $("<li>").append(
           $("<a>", {href: "#", class: "js-select-bucket"}).text(child.label).data("id", child.id),
-          $("<small>").text(" " + itemCount(totalItems(child.id)))))
-      : $("<li class='empty-state'>").text("Nothing yet. Draw inside it with Shift."));
+          $("<small>").text(editing ? "" : " " + itemCount(totalItems(child.id)))))
+      : $("<li class='empty-state'>").text(editing ? "Nothing yet. Draw inside it with Shift." : "Nothing inside it."));
 
+    if (editing) {
+      return;
+    }
     const items = itemsIn(bucket.id);
     $("#bucket-items").empty().append(items.length
       ? items.map(item => itemRow(item, true))
-      : $("<li class='empty-state'>").text("No items here yet."));
+      : $("<li class='empty-state'>").text("No items here yet. Drag one here or add it below."));
 
-    const $select = $("#add-item-select").empty().append($("<option>", {value: ""}).text("add an item..."));
+    const $select = $("#add-item-select").empty().append($("<option>", {value: ""}).text("add or move an item..."));
     data.items.filter(item => item.bucket_id !== bucket.id).forEach(item => {
       const from = item.bucket_id ? ` (in ${byId(item.bucket_id).label})` : "";
       $("<option>", {value: item.id}).text(item.title + from).appendTo($select);
     });
   }
 
-  $("#bucket-label").on("change", function() {
+  $("#bucket-label").on("input", function() {
     const label = $(this).val().trim();
     if (label) {
-      saveBucket(byId(selectedId), {label: label});
+      byId(selectedId).label = label;
+      $("#bucket-path").text(path(byId(selectedId)));
+      changed();
+      render();
     }
   }).on("keydown", function(e) {
     if (e.key === "Enter") {
@@ -433,13 +542,13 @@ $(function() {
   });
 
   function setColor(color) {
-    const bucket = byId(selectedId);
-    bucket.color = color;  // shown right away, saved below
+    byId(selectedId).color = color;
+    changed();
     render();
-    saveBucket(bucket, {color: color});
+    showPanel();
   }
 
-  $("#bucket-color").on("change", function() {
+  $("#bucket-color").on("input change", function() {
     setColor($(this).val());
   });
 
@@ -452,25 +561,9 @@ $(function() {
     select($(this).data("id"));
   });
 
-  $("#bucket-items").on("click", ".js-remove-item", function() {
-    moveItem($(this).data("id"), null);
-  });
-
-  $("#add-item").on("click", function() {
-    const id = $("#add-item-select").val();
-    if (id) {
-      moveItem(id, selectedId);
-    }
-  });
-
-  $("#new-item").on("click", function() {
-    window.location.href = $canvas.data("new-listing-url") + "?bucket_id=" + selectedId;
-  });
-
   $("#delete-bucket").on("click", deleteBucket);
 
-  render();
-  showPanel();
+  setEditing(editing);
   if (byId(selectedId)) {
     const b = byId(selectedId);
     $(".rooms-scroll").scrollLeft(b.x * CELL - 40).scrollTop(b.y * CELL - 40);

@@ -7,7 +7,7 @@ from app.models import Bucket, Listing
 
 
 def rect(**overrides):
-    return {'label': 'Kitchen', 'color': '#A5D6A7', 'x': 2, 'y': 3, 'width': 10, 'height': 8, 'parent_id': '',
+    return {'label': 'Kitchen', 'color': '#A5D6A7', 'x': 2, 'y': 3, 'width': 10, 'height': 8, 'parent_id': None,
             **overrides}
 
 
@@ -29,7 +29,7 @@ def cabinet(db, kitchen):
 
 class TestAccess:
     PAGES = ['/rooms']
-    ACTIONS = ['/buckets', '/buckets/1', '/buckets/1/delete', '/listings/1/bucket']
+    ACTIONS = ['/rooms/layout', '/listings/1/bucket']
 
     @pytest.mark.parametrize('url', PAGES)
     def test_anonymous_redirected(self, client, url):
@@ -60,75 +60,81 @@ class TestRoomsPage:
         assert f'data-selected="{cabinet.id}"' in page
         assert 'href="/rooms"' in page
 
+    def test_starts_editing_without_rooms(self, inventory_client, db):
+        page = inventory_client.get('/rooms').data.decode()
+        assert 'data-editing="true"' in page
+        assert 'class="rooms-editing"' in page
+
+    def test_starts_viewing_with_rooms(self, inventory_client, kitchen):
+        page = inventory_client.get('/rooms').data.decode()
+        assert 'data-editing="false"' in page
+        assert 'class="rooms-viewing"' in page
+
+    def test_edit_link_opens_editing(self, inventory_client, kitchen):
+        assert b'data-editing="true"' in inventory_client.get('/rooms?edit=1').data
+
     def test_labels_cannot_break_out_of_the_data(self, inventory_client, db):
         db.session.add(Bucket(label='</script><b>x', x=0, y=0, width=1, height=1))
         db.session.commit()
         assert b'</script><b>x' not in inventory_client.get('/rooms').data
 
 
-class TestSaveBucket:
-    def test_create(self, inventory_client):
-        response = inventory_client.post('/buckets', data=rect())
+def layout(*buckets):
+    return {'buckets': [{'id': b.id, **{k: v for k, v in b.to_dict().items() if k != 'id'}} if isinstance(b, Bucket) else b
+                        for b in buckets]}
+
+
+class TestSaveLayout:
+    def save(self, client, *buckets):
+        return client.post('/rooms/layout', json=layout(*buckets))
+
+    def test_create_nested(self, inventory_client, db):
+        response = self.save(inventory_client, {'id': -1, **rect()},
+                             {'id': -2, **rect(label='Fridge', width=4, height=4, parent_id=-1)})
         assert response.status_code == 200
-        bucket = Bucket.query.one()
-        assert response.json['bucket'] == bucket.to_dict()
-        assert (bucket.label, bucket.color, bucket.x, bucket.width, bucket.parent_id) == ('Kitchen', '#a5d6a7', 2, 10, None)
-        assert response.json['buckets'] == [bucket.to_dict()]
+        kitchen, fridge = Bucket.query.order_by(Bucket.id).all()
+        assert (kitchen.label, kitchen.color, kitchen.x, kitchen.parent) == ('Kitchen', '#a5d6a7', 2, None)
+        assert fridge.parent == kitchen
+        assert response.json['buckets'] == [kitchen.to_dict(), fridge.to_dict()]
 
-    def test_create_inside(self, inventory_client, kitchen):
-        response = inventory_client.post('/buckets', data=rect(label='Fridge', parent_id=kitchen.id))
-        assert response.json['bucket']['parent_id'] == kitchen.id
-        assert [b.label for b in kitchen.children] == ['Fridge']
+    def test_update_and_move_out(self, inventory_client, kitchen, cabinet):
+        moved = {**cabinet.to_dict(), 'label': 'Pantry', 'x': 40, 'y': 30, 'parent_id': None}
+        self.save(inventory_client, kitchen, moved)
+        assert (cabinet.label, cabinet.x, cabinet.y, cabinet.parent) == ('Pantry', 40, 30, None)
 
-    @pytest.mark.parametrize('bad', [{'label': ' '}, {'color': 'red'}, {'color': '#12345'}, {'x': '-1'},
-                                     {'width': '0'}, {'height': 'tall'}, {'x': '75', 'width': '10'},
-                                     {'y': '45', 'height': '10'}, {'parent_id': '99'}, {'label': 'x' * 101}])
-    def test_invalid_not_saved(self, inventory_client, bad):
-        response = inventory_client.post('/buckets', data=rect(**bad))
+    def test_left_out_is_deleted_and_whats_inside_moves_up(self, inventory_client, db, kitchen, cabinet):
+        shelf = Bucket(label='Shelf', x=4, y=5, width=2, height=2, parent=cabinet)
+        db.session.add_all([shelf, Listing(title='Toaster', bucket=cabinet), Listing(title='Cup', bucket=shelf)])
+        db.session.commit()
+        self.save(inventory_client, kitchen, {**shelf.to_dict(), 'parent_id': kitchen.id})
+        assert [b.label for b in Bucket.query.order_by(Bucket.id)] == ['Kitchen', 'Shelf']
+        assert shelf.parent == kitchen
+        assert {i.title: i.bucket for i in Listing.query} == {'Toaster': kitchen, 'Cup': shelf}
+
+    def test_deleting_everything_takes_items_out(self, inventory_client, db, kitchen, cabinet):
+        db.session.add(Listing(title='Toaster', bucket=cabinet))
+        db.session.commit()
+        assert self.save(inventory_client).json['buckets'] == []
+        assert Listing.query.one().bucket_id is None
+
+    @pytest.mark.parametrize('bad', [{'label': ' '}, {'color': 'red'}, {'color': '#12345'}, {'x': -1},
+                                     {'width': 0}, {'height': 'tall'}, {'x': 75, 'width': 10},
+                                     {'y': 45, 'height': 10}, {'parent_id': -9}, {'label': 'x' * 101},
+                                     {'id': 'new'}, {'id': 99}])
+    def test_invalid_changes_nothing(self, inventory_client, kitchen, bad):
+        response = self.save(inventory_client, {'id': -1, **rect(**bad)})
         assert response.status_code == 400
         assert response.json['error']
-        assert Bucket.query.count() == 0
-
-    def test_move_brings_whats_inside(self, inventory_client, kitchen, cabinet):
-        response = inventory_client.post(f'/buckets/{kitchen.id}', data=rect(x=12, y=0, width=20, height=15))
-        assert response.status_code == 200
-        assert (kitchen.x, kitchen.y) == (12, 0)
-        assert (cabinet.x, cabinet.y) == (14, 2)
-        assert {b['id']: b['x'] for b in response.json['buckets']} == {kitchen.id: 12, cabinet.id: 14}
-
-    def test_move_out_of_parent(self, inventory_client, kitchen, cabinet):
-        inventory_client.post(f'/buckets/{cabinet.id}', data=rect(label='Cabinet', x=40, y=30, width=6, height=6))
-        assert cabinet.parent is None
-        assert kitchen.children == []
+        assert Bucket.query.all() == [kitchen]
 
     def test_cannot_go_inside_itself(self, inventory_client, kitchen, cabinet):
-        response = inventory_client.post(f'/buckets/{kitchen.id}', data=rect(parent_id=cabinet.id))
+        response = self.save(inventory_client, {**kitchen.to_dict(), 'parent_id': cabinet.id}, cabinet)
         assert response.status_code == 400
         assert kitchen.parent is None
 
-    def test_missing_bucket(self, inventory_client, db):
-        assert inventory_client.post('/buckets/9', data=rect()).status_code == 404
-
-
-class TestDeleteBucket:
-    def test_whats_inside_moves_up(self, inventory_client, db, kitchen, cabinet):
-        shelf = Bucket(label='Shelf', x=4, y=5, width=2, height=2, parent=cabinet)
-        db.session.add_all([shelf, Listing(title='Toaster', bucket=cabinet)])
-        db.session.commit()
-        response = inventory_client.post(f'/buckets/{cabinet.id}/delete')
-        assert response.status_code == 200
-        assert [b.label for b in Bucket.query.order_by(Bucket.id)] == ['Kitchen', 'Shelf']
-        assert shelf.parent == kitchen
-        assert Listing.query.one().bucket == kitchen
-
-    def test_top_level_items_leave_every_room(self, inventory_client, db, kitchen):
-        db.session.add(Listing(title='Toaster', bucket=kitchen))
-        db.session.commit()
-        inventory_client.post(f'/buckets/{kitchen.id}/delete')
-        assert Listing.query.one().bucket_id is None
-
-    def test_missing_bucket(self, inventory_client, db):
-        assert inventory_client.post('/buckets/9/delete').status_code == 404
+    @pytest.mark.parametrize('body', [None, {}, {'buckets': 'x'}, {'buckets': ['x']}])
+    def test_unreadable(self, inventory_client, db, body):
+        assert inventory_client.post('/rooms/layout', json=body).status_code == 400
 
 
 class TestMoveListing:

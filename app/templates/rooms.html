@@ -8,29 +8,37 @@
 {% endblock %}
 
 {% block content %}
+<div id="rooms-page" class="{{ 'rooms-editing' if editing else 'rooms-viewing' }}">
 <div class="page-header listing-header">
     <div>
         <h1>Rooms</h1>
     </div>
     <div class="form-actions">
-        <button type="button" class="clicky-secondary" id="draw-mode" aria-pressed="false">Draw inside</button>
+        <button type="button" class="clicky-primary view-only" id="edit-rooms">Edit rooms</button>
+        <button type="button" class="clicky-secondary edit-only" id="draw-mode" aria-pressed="false">Draw inside</button>
+        <button type="button" class="clicky-secondary edit-only" id="cancel-rooms">Cancel</button>
+        <button type="button" class="clicky-success edit-only" id="save-rooms">Save</button>
     </div>
 </div>
 
 <div class="rooms-layout">
     <div class="panel rooms-grid">
-        <p class="rooms-hint">Drag on an empty part of the grid to draw a room. Drag a rectangle to move it, and the
-            corner handle to resize it. To draw a space inside one, hold Shift or turn on Draw inside.</p>
+        <p class="rooms-hint edit-only">Drag on an empty part of the grid to draw a room. Drag a rectangle to move it, and the
+            corner handle to resize it. To draw a space inside one, hold Shift or turn on Draw inside. Nothing is saved
+            until you press Save.</p>
         <div class="rooms-scroll">
             <canvas id="rooms-canvas" tabindex="0"
+                    data-editing="{{ editing|tojson }}"
                     data-columns="{{ columns }}" data-rows="{{ rows }}" data-selected="{{ selected or '' }}"
-                    data-bucket-url="{{ url_for('bucket.create_bucket') }}"
+                    data-layout-url="{{ url_for('bucket.save_layout') }}"
                     data-listing-url="{{ url_for('listing.list_listings') }}"
                     data-new-listing-url="{{ url_for('listing.new_listing') }}"></canvas>
         </div>
     </div>
 
     <aside class="panel rooms-panel">
+        <p class="empty-state" id="edit-hint" hidden>Click a rectangle to change its label or color, or press Delete to remove it.</p>
+
         <div id="rooms-overview">
             <h2>Not in a room</h2>
             <ul class="bucket-list" id="unassigned-items"></ul>
@@ -38,11 +46,11 @@
 
         <div id="bucket-editor" hidden>
             <p class="bucket-path" id="bucket-path"></p>
-            <div class="form__group">
+            <div class="form__group edit-only">
                 <label class="form__label" for="bucket-label">Label</label>
                 <input class="form__field" id="bucket-label" maxlength="100">
             </div>
-            <div class="form__group">
+            <div class="form__group edit-only">
                 <label class="form__label" for="bucket-color">Color</label>
                 <div class="swatches">
                     <input type="color" id="bucket-color">
@@ -55,19 +63,26 @@
             <h3>Inside</h3>
             <ul class="bucket-list" id="bucket-children"></ul>
 
-            <h3>Items here</h3>
-            <ul class="bucket-list" id="bucket-items"></ul>
-            <div class="add-item">
-                <select class="form__field" id="add-item-select"></select>
-                <button type="button" class="clicky-primary btn-small" id="add-item">Add</button>
+            <div class="view-only">
+                <h3>Items here</h3>
+                <ul class="bucket-list" id="bucket-items"></ul>
+                <div class="add-item">
+                    <select class="form__field" id="add-item-select"></select>
+                    <button type="button" class="clicky-primary btn-small" id="add-item">Add</button>
+                </div>
+
+                <div class="form-actions">
+                    <button type="button" class="clicky-secondary btn-small" id="new-item">New item here</button>
+                </div>
             </div>
 
-            <div class="form-actions">
-                <button type="button" class="clicky-secondary btn-small" id="new-item">New item here</button>
+            <div class="form-actions edit-only">
                 <button type="button" class="clicky-danger btn-small" id="delete-bucket">Delete</button>
             </div>
         </div>
     </aside>
+</div>
+
 </div>
 
 <script id="rooms-data" type="application/json">{{ data|tojson }}</script>

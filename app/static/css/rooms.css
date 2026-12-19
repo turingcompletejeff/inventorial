@@ -68,6 +68,10 @@
   border-bottom: 1px solid var(--border-muted);
 }
 
+.bucket-list li[draggable="true"] {
+  cursor: grab;
+}
+
 .bucket-list li small {
   color: var(--text-muted);
   flex: 1;
@@ -113,4 +117,20 @@
 .add-item select {
   flex: 1;
   min-width: 0;
+}
+
+/* View mode: the rooms sit right on the page and can be clicked, but not changed */
+.rooms-viewing .edit-only,
+.rooms-editing .view-only {
+  display: none;
+}
+
+.rooms-viewing .rooms-grid {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.rooms-viewing .rooms-scroll {
+  border: none;
 }

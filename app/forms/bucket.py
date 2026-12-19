@@ -6,7 +6,8 @@ from app.models.bucket import GRID_COLUMNS, GRID_ROWS
 
 
 class BucketForm(FlaskForm):
-    """A rectangle on the rooms grid, sent by rooms.js. Sizes are in grid cells."""
+    """One rectangle of the rooms layout that rooms.js saves. Sizes are in grid cells.
+    parent_id can be negative: a bucket that is new in the same layout."""
     label = StringField('Label', filters=[strip], validators=[DataRequired(), Length(max=100)])
     color = StringField('Color', filters=[lambda v: v.lower() if v else v], validators=[
         DataRequired(), Regexp(r'^#[0-9a-f]{6}$', message='Pick a color such as #a5d6a7.')])

@@ -11,7 +11,7 @@ class Bucket(db.Model):
     """A room, container or space that items are kept in, drawn as a rectangle on the rooms grid.
 
     A bucket inside another (a shelf in a cabinet in the kitchen) points to it with parent_id.
-    Positions are absolute grid cells, so moving a parent means moving its descendants too.
+    Positions are absolute grid cells, so rooms.js moves a parent's descendants along with it.
     """
     __tablename__ = 'buckets'
     id = db.Column(db.Integer, primary_key=True)
@@ -49,17 +49,6 @@ class Bucket(db.Model):
     def path(self):
         """'Kitchen > Cabinet > Top shelf'"""
         return ' > '.join(b.label for b in reversed([self] + self.ancestors()))
-
-    def can_be_inside(self, parent):
-        """A bucket can't be inside itself or anything inside it."""
-        return parent is None or (parent is not self and parent not in self.descendants())
-
-    def move_to(self, x, y):
-        """Move to a new top left corner, bringing everything inside along."""
-        dx, dy = x - self.x, y - self.y
-        for bucket in [self] + self.descendants():
-            bucket.x = max(0, bucket.x + dx)
-            bucket.y = max(0, bucket.y + dy)
 
     def to_dict(self):
         return {'id': self.id, 'label': self.label, 'color': self.color, 'x': self.x, 'y': self.y,
