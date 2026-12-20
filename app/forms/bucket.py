@@ -1,8 +1,8 @@
 from flask_wtf import FlaskForm
 from wtforms import StringField, IntegerField
-from wtforms.validators import DataRequired, Length, NumberRange, Optional, Regexp, ValidationError
+from wtforms.validators import AnyOf, DataRequired, Length, NumberRange, Optional, Regexp, ValidationError
 from app.forms.listing import strip
-from app.models.bucket import MAX_GRID_COLUMNS, MAX_GRID_ROWS
+from app.models.bucket import BUCKET_STYLES, DEFAULT_BUCKET_STYLE, MAX_GRID_COLUMNS, MAX_GRID_ROWS
 
 
 class BucketForm(FlaskForm):
@@ -11,6 +11,8 @@ class BucketForm(FlaskForm):
     label = StringField('Label', filters=[strip], validators=[DataRequired(), Length(max=100)])
     color = StringField('Color', filters=[lambda v: v.lower() if v else v], validators=[
         DataRequired(), Regexp(r'^#[0-9a-f]{6}$', message='Pick a color such as #a5d6a7.')])
+    style = StringField('Style', filters=[lambda v: v or DEFAULT_BUCKET_STYLE], validators=[
+        AnyOf(BUCKET_STYLES, message='Pick stone, iron or wood.')])
     x = IntegerField('X', validators=[NumberRange(min=0, max=MAX_GRID_COLUMNS - 1)])
     y = IntegerField('Y', validators=[NumberRange(min=0, max=MAX_GRID_ROWS - 1)])
     width = IntegerField('Width', validators=[NumberRange(min=1, max=MAX_GRID_COLUMNS)])

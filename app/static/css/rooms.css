@@ -41,6 +41,7 @@
 
 #rooms-canvas {
   display: block;
+  image-rendering: pixelated;  /* the inventory art stays crisp */
   cursor: crosshair;
 }
 
@@ -145,4 +146,29 @@
 
 .rooms-viewing .rooms-scroll {
   border: none;
+}
+
+/* Bucket styles: the panel art, kept crisp */
+.style-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.style-pick {
+  padding: 3px;
+  background: none;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.style-pick img {
+  display: block;
+  width: 88px;  /* its own size: pixel art only scales cleanly by whole numbers */
+  image-rendering: pixelated;
+}
+
+.style-pick.selected {
+  border-color: var(--info);
 }

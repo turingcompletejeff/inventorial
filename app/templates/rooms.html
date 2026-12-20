@@ -39,6 +39,7 @@
                     data-columns="{{ columns }}" data-rows="{{ rows }}"
                     data-max-columns="{{ max_columns }}" data-max-rows="{{ max_rows }}"
                     data-grid-saved="{{ (current_user.rooms_columns is not none)|tojson }}" data-selected="{{ selected or '' }}"
+                    data-art-url="{{ url_for('static', filename='img/inventory-UI/') }}"
                     data-layout-url="{{ url_for('bucket.save_layout') }}"
                     data-listing-url="{{ url_for('listing.list_listings') }}"
                     data-new-listing-url="{{ url_for('listing.new_listing') }}"></canvas>
@@ -60,11 +61,22 @@
                 <input class="form__field" id="bucket-label" maxlength="100">
             </div>
             <div class="form__group edit-only">
-                <label class="form__label" for="bucket-color">Color</label>
+                <label class="form__label" for="bucket-color">Tag color</label>
                 <div class="swatches">
                     <input type="color" id="bucket-color">
                     {% for color in ['#ffffff', '#a5d6a7', '#fff59d', '#f8bbd0', '#90caf9', '#ffcc80', '#ce93d8', '#bcaaa4'] %}
                     <button type="button" class="swatch" data-color="{{ color }}" style="background: {{ color }}" title="{{ color }}"></button>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="form__group edit-only">
+                <span class="form__label">Style</span>
+                <div class="style-picks">
+                    {% for style in ['stone', 'iron', 'wood'] %}
+                    <button type="button" class="style-pick" data-style="{{ style }}" title="{{ style|capitalize }}" aria-pressed="false">
+                        <img src="{{ url_for('static', filename='img/inventory-UI/panel-' ~ style ~ '.png') }}" alt="{{ style|capitalize }}">
+                    </button>
                     {% endfor %}
                 </div>
             </div>

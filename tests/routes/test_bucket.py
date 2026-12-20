@@ -120,6 +120,10 @@ class TestSaveLayout:
         assert fridge.parent == kitchen
         assert response.json['buckets'] == [kitchen.to_dict(), fridge.to_dict()]
 
+    def test_style(self, inventory_client, db):
+        self.save(inventory_client, {'id': -1, **rect(style='wood')}, {'id': -2, **rect(label='Shed', x=20)})
+        assert [b.style for b in Bucket.query.order_by(Bucket.id)] == ['wood', 'stone']
+
     def test_update_and_move_out(self, inventory_client, kitchen, cabinet):
         moved = {**cabinet.to_dict(), 'label': 'Pantry', 'x': 40, 'y': 30, 'parent_id': None}
         self.save(inventory_client, kitchen, moved)
@@ -143,7 +147,7 @@ class TestSaveLayout:
     @pytest.mark.parametrize('bad', [{'label': ' '}, {'color': 'red'}, {'color': '#12345'}, {'x': -1},
                                      {'width': 0}, {'height': 'tall'}, {'x': 75, 'width': 10},
                                      {'y': 45, 'height': 10}, {'parent_id': -9}, {'label': 'x' * 101},
-                                     {'id': 'new'}, {'id': 99}])
+                                     {'id': 'new'}, {'id': 99}, {'style': 'gold'}])
     def test_invalid_changes_nothing(self, inventory_client, kitchen, bad):
         response = self.save(inventory_client, {'id': -1, **rect(**bad)})
         assert response.status_code == 400

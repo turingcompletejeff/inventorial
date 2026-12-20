@@ -2,6 +2,9 @@ from app import db
 from app.models.listing import utcnow
 
 DEFAULT_BUCKET_COLOR = '#ffffff'
+# How a bucket is drawn: the panel and slot art in static/img/inventory-UI
+BUCKET_STYLES = ('stone', 'iron', 'wood')
+DEFAULT_BUCKET_STYLE = 'stone'
 # The rooms grid, in cells. Rectangles are stored in cells, not pixels.
 # Each user picks their grid size (User.rooms_columns and rooms_rows), up to the max.
 DEFAULT_GRID_COLUMNS = 40
@@ -20,6 +23,7 @@ class Bucket(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     label = db.Column(db.String(100), nullable=False)
     color = db.Column(db.String(7), nullable=False, default=DEFAULT_BUCKET_COLOR, server_default=DEFAULT_BUCKET_COLOR)
+    style = db.Column(db.String(20), nullable=False, default=DEFAULT_BUCKET_STYLE, server_default=DEFAULT_BUCKET_STYLE)
     x = db.Column(db.Integer, nullable=False)
     y = db.Column(db.Integer, nullable=False)
     width = db.Column(db.Integer, nullable=False)
@@ -54,7 +58,7 @@ class Bucket(db.Model):
         return ' > '.join(b.label for b in reversed([self] + self.ancestors()))
 
     def to_dict(self):
-        return {'id': self.id, 'label': self.label, 'color': self.color, 'x': self.x, 'y': self.y,
+        return {'id': self.id, 'label': self.label, 'color': self.color, 'style': self.style, 'x': self.x, 'y': self.y,
                 'width': self.width, 'height': self.height, 'parent_id': self.parent_id}
 
     @staticmethod

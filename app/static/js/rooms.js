@@ -6,6 +6,17 @@ $(function() {
   const CELL = 20;  // pixels per grid cell
   const PALETTE = ["#a5d6a7", "#fff59d", "#f8bbd0", "#90caf9", "#ffcc80", "#ce93d8", "#bcaaa4"];
 
+  // Pixel art for each bucket style, in static/img/inventory-UI: a panel for the bucket and a slot
+  // for each item, like a game inventory. The art is drawn at whole pixels without smoothing.
+  const STYLES = {
+    stone: {panel: "panel-stone.png", slot: "slot-stone.png", text: "#f4f4ee", shadow: "#202020"},
+    iron: {panel: "panel-iron.png", slot: "slot-stone.png", text: "#f4f4ee", shadow: "#202020"},
+    wood: {panel: "panel-wood.png", slot: "slot-wood.png", text: "#4a2c14", shadow: "#f8ead0"},
+  };
+  const EDGE = 8;  // art pixels at each side of a panel that keep their shape; the rest stretches
+  const SLOT = 20;  // slot art is 20 x 20 art pixels
+  const art = {};  // loaded images, by file name
+
   const $canvas = $("#rooms-canvas");
   const canvas = $canvas[0];
   const ctx = canvas.getContext("2d");
@@ -25,6 +36,16 @@ $(function() {
   const ratio = window.devicePixelRatio || 1;
   const GRIP = 12;  // room in pixels past the grid for the grid's resize grip
 
+  const artUrl = $canvas.data("art-url");
+  new Set(Object.values(STYLES).flatMap(style => [style.panel, style.slot])).forEach(file => {
+    const img = new Image();
+    img.onload = () => {
+      art[file] = img;
+      render();
+    };
+    img.src = artUrl + file;
+  });
+
   // Editing shows the whole grid. Viewing only needs room for the rooms, so the page
   // only scrolls when they don't fit.
   function sizeCanvas() {
@@ -41,6 +62,7 @@ $(function() {
     canvas.style.width = width + "px";
     canvas.style.height = height + "px";
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.imageSmoothingEnabled = false;  // resizing the canvas resets this
   }
 
   // The grid can't shrink past the rooms on it
@@ -188,33 +210,121 @@ $(function() {
     }
   }
 
+  // Screen pixels for each art pixel: bigger art in bigger rooms, kept to whole device pixels
+  function artScale(w, h) {
+    return Math.max(1, Math.round((Math.min(w, h) >= 6 * CELL ? 2 : 1) * ratio)) / ratio;
+  }
+
+  // Nine-slice: the corners are drawn as they are, the edges stretch along their length, and the
+  // middle is filled with the panel's plain center color so the art's cracks don't stretch
+  function drawPanel(img, x, y, w, h, px) {
+    const d = Math.min(EDGE * px, w / 2, h / 2);
+    const sx = [0, EDGE, img.width - EDGE, img.width], dx = [x, x + d, x + w - d, x + w];
+    const sy = [0, EDGE, img.height - EDGE, img.height], dy = [y, y + d, y + h - d, y + h];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        const middle = i === 1 && j === 1;
+        ctx.drawImage(img, middle ? img.width / 2 : sx[i], middle ? img.height / 2 : sy[j],
+          middle ? 1 : sx[i + 1] - sx[i], middle ? 1 : sy[j + 1] - sy[j],
+          dx[i], dy[j], dx[i + 1] - dx[i], dy[j + 1] - dy[j]);
+      }
+    }
+    return d;
+  }
+
+  // Outlined text, like an item count in a game
+  function shadowText(text, x, y, color, shadow) {
+    ctx.fillStyle = shadow;
+    ctx.fillText(text, x + 1, y + 1);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+  }
+
+  // A slot for each item directly in the bucket, and empty slots for the rest of the space.
+  // Items that don't fit are counted on the last slot.
+  function drawSlots(bucket, style, left, top, right, bottom, px) {
+    const img = art[style.slot];
+    const size = SLOT * px, step = size + px;
+    const columns = Math.floor((right - left + px) / step);
+    const rows = Math.floor((bottom - top + px) / step);
+    if (!img || columns < 1 || rows < 1) {
+      return false;
+    }
+    const items = itemsIn(bucket.id);
+    const slots = columns * rows;
+    left += (right - left + px - columns * step) / 2;  // center the slots in the space
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let n = 0; n < slots; n++) {
+      const sx = left + (n % columns) * step, sy = top + Math.floor(n / columns) * step;
+      ctx.drawImage(img, sx, sy, size, size);
+      const item = items[n];
+      if (!item) {
+        continue;
+      }
+      const more = n === slots - 1 && items.length > slots;
+      ctx.font = `bold ${px > 1 ? 18 : 11}px 'Share Tech Mono', monospace`;
+      shadowText(more ? "+" + (items.length - n) : item.title.charAt(0).toUpperCase(),
+        sx + size / 2, sy + size / 2, "#ffffff", "#1a1a1a");
+      if (!more && item.quantity > 1 && px > 1) {  // small slots only have room for the letter
+        ctx.font = `bold ${px > 1 ? 12 : 9}px 'Share Tech Mono', monospace`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        shadowText(String(item.quantity), sx + size - 2 * px, sy + size - px, "#ffffff", "#1a1a1a");
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+      }
+    }
+    return true;
+  }
+
   function drawBucket(bucket) {
     const r = rectOf(bucket);
     const x = r.x * CELL, y = r.y * CELL, w = r.width * CELL, h = r.height * CELL;
     const selected = bucket.id === selectedId;
+    const style = STYLES[bucket.style] || STYLES.stone;
+    const px = artScale(w, h);
 
-    ctx.fillStyle = bucket.color;
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = selected ? "#1565c0" : "#222";
-    ctx.lineWidth = selected ? 4 : 2.5;
-    ctx.strokeRect(x, y, w, h);
+    const panel = art[style.panel];
+    const d = panel ? drawPanel(panel, x, y, w, h, px) : 0;
+    if (!panel) {
+      ctx.fillStyle = "#555";
+      ctx.fillRect(x, y, w, h);
+    }
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
-    ctx.fillStyle = "#222";
+    // The bucket's color is a tag in front of its label
+    const pad = Math.max(3, d / 2), tag = 8;
+    ctx.fillStyle = style.shadow;
+    ctx.fillRect(x + pad, y + pad + 2, tag + 2, tag + 2);
+    ctx.fillStyle = bucket.color;
+    ctx.fillRect(x + pad + 1, y + pad + 3, tag, tag);
     ctx.font = "bold 14px 'Share Tech', sans-serif";
     ctx.textBaseline = "top";
-    ctx.fillText(bucket.label.toUpperCase(), x + 5, y + 4);
+    shadowText(bucket.label.toUpperCase(), x + pad + tag + 6, y + pad, style.text, style.shadow);
+
+    const labelBottom = y + pad + 18;
+    const hasSlots = drawSlots(bucket, style, x + d, Math.max(labelBottom, y + d), x + w - d, y + h - d, px);
     const count = totalItems(bucket.id);
-    if (count && h >= 2 * CELL) {
+    if (!hasSlots && count && h >= 2 * CELL) {
       ctx.font = "12px 'Share Tech Mono', monospace";
       ctx.textAlign = "right";
       ctx.textBaseline = "bottom";
-      ctx.fillText(itemCount(count), x + w - 5, y + h - 3);
+      shadowText(itemCount(count), x + w - pad, y + h - pad / 2, style.text, style.shadow);
     }
     ctx.restore();
+
+    if (selected) {
+      // A light highlight and outline, like a hovered inventory slot
+      ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    }
 
     if (selected && editing) {
       ctx.fillStyle = "#1565c0";
@@ -395,7 +505,8 @@ $(function() {
     const parent = containerFor(rect, []);
     const bucket = {
       id: nextNewId--, label: parent ? "New space" : "New room",
-      color: PALETTE[data.buckets.length % PALETTE.length], ...rect, parent_id: parent ? parent.id : null,
+      color: PALETTE[data.buckets.length % PALETTE.length], style: parent ? parent.style : "stone",
+      ...rect, parent_id: parent ? parent.id : null,
     };
     data.buckets.push(bucket);
     changed();
@@ -576,6 +687,8 @@ $(function() {
     }
     $("#bucket-color").val(bucket.color);
     $(".swatch").removeClass("selected").filter(`[data-color="${bucket.color}"]`).addClass("selected");
+    $(".style-pick").removeClass("selected").attr("aria-pressed", false)
+      .filter(`[data-style="${bucket.style}"]`).addClass("selected").attr("aria-pressed", true);
 
     const children = childrenOf(bucket.id);
     $("#bucket-children").empty().append(children.length
@@ -626,6 +739,13 @@ $(function() {
 
   $(".swatch").on("click", function() {
     setColor($(this).data("color"));
+  });
+
+  $(".style-pick").on("click", function() {
+    byId(selectedId).style = $(this).data("style");
+    changed();
+    render();
+    showPanel();
   });
 
   $("#bucket-children").on("click", ".js-select-bucket", function(e) {

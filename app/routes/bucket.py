@@ -11,7 +11,7 @@ from app.utils import require_role
 bucket_bp = Blueprint('bucket', __name__)
 
 MAX_BUCKETS = 500
-BUCKET_FIELDS = ('label', 'color', 'x', 'y', 'width', 'height', 'parent_id')
+BUCKET_FIELDS = ('label', 'color', 'style', 'x', 'y', 'width', 'height', 'parent_id')
 
 def rooms_data():
     """Everything rooms.js draws: every bucket, and every item that isn't archived"""
@@ -74,7 +74,7 @@ def save_layout():
         if not isinstance(entry, dict) or type(entry.get('id')) is not int:
             return layout_error('The layout could not be read. Please reload the page.')
         values = {name: entry.get(name) for name in BUCKET_FIELDS}
-        for name in ('label', 'color'):
+        for name in ('label', 'color', 'style'):
             values[name] = None if values[name] is None else str(values[name])
         form = BucketForm(formdata=None, data=values, meta={'csrf': False})
         if not form.validate():
@@ -110,7 +110,7 @@ def save_layout():
         kept = {}
         for id, form in forms.items():
             bucket = existing.get(id) or Bucket()
-            for name in ('label', 'color', 'x', 'y', 'width', 'height'):
+            for name in ('label', 'color', 'style', 'x', 'y', 'width', 'height'):
                 setattr(bucket, name, form[name].data)
             db.session.add(bucket)
             kept[id] = bucket
