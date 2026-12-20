@@ -24,6 +24,8 @@ class Bucket(db.Model):
     label = db.Column(db.String(100), nullable=False)
     color = db.Column(db.String(7), nullable=False, default=DEFAULT_BUCKET_COLOR, server_default=DEFAULT_BUCKET_COLOR)
     style = db.Column(db.String(20), nullable=False, default=DEFAULT_BUCKET_STYLE, server_default=DEFAULT_BUCKET_STYLE)
+    # A bucket inside another shows as a container: this file in static/img/inventory-UI/containers
+    icon = db.Column(db.String(200), nullable=True)
     x = db.Column(db.Integer, nullable=False)
     y = db.Column(db.Integer, nullable=False)
     width = db.Column(db.Integer, nullable=False)
@@ -58,7 +60,7 @@ class Bucket(db.Model):
         return ' > '.join(b.label for b in reversed([self] + self.ancestors()))
 
     def to_dict(self):
-        return {'id': self.id, 'label': self.label, 'color': self.color, 'style': self.style, 'x': self.x, 'y': self.y,
+        return {'id': self.id, 'label': self.label, 'color': self.color, 'style': self.style, 'icon': self.icon, 'x': self.x, 'y': self.y,
                 'width': self.width, 'height': self.height, 'parent_id': self.parent_id}
 
     @staticmethod

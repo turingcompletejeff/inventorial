@@ -56,7 +56,8 @@ class TestRoomsPage:
         data = json.loads(page.split('<script id="rooms-data" type="application/json">')[1].split('</script>')[0])
         assert [b['label'] for b in data['buckets']] == ['Kitchen', 'Cabinet']
         assert data['items'] == [{'id': 1, 'title': 'Toaster', 'status': 'draft', 'quantity': 0,
-                                  'bucket_id': cabinet.id}]
+                                  'bucket_id': cabinet.id, 'icon': None, 'condition': None, 'cost': None,
+                                  'price': None, 'photo': None}]
         assert f'data-selected="{cabinet.id}"' in page
         assert 'href="/rooms"' in page
 
@@ -124,6 +125,13 @@ class TestSaveLayout:
         self.save(inventory_client, {'id': -1, **rect(style='wood')}, {'id': -2, **rect(label='Shed', x=20)})
         assert [b.style for b in Bucket.query.order_by(Bucket.id)] == ['wood', 'stone']
 
+    def test_container_icon(self, inventory_client, db):
+        self.save(inventory_client, {'id': -1, **rect()},
+                  {'id': -2, **rect(label='Fridge', width=4, height=4, parent_id=-1, icon='backpack.png')})
+        assert Bucket.query.filter_by(label='Fridge').one().icon == 'backpack.png'
+        page = inventory_client.get('/rooms').data.decode()
+        assert 'data-icon="chest_closed.png"' in page  # the containers folder is offered
+
     def test_update_and_move_out(self, inventory_client, kitchen, cabinet):
         moved = {**cabinet.to_dict(), 'label': 'Pantry', 'x': 40, 'y': 30, 'parent_id': None}
         self.save(inventory_client, kitchen, moved)
@@ -147,7 +155,8 @@ class TestSaveLayout:
     @pytest.mark.parametrize('bad', [{'label': ' '}, {'color': 'red'}, {'color': '#12345'}, {'x': -1},
                                      {'width': 0}, {'height': 'tall'}, {'x': 75, 'width': 10},
                                      {'y': 45, 'height': 10}, {'parent_id': -9}, {'label': 'x' * 101},
-                                     {'id': 'new'}, {'id': 99}, {'style': 'gold'}])
+                                     {'id': 'new'}, {'id': 99}, {'style': 'gold'},
+                                     {'icon': 'food/001_carrot.png'}, {'icon': '../panel-wood.png'}])
     def test_invalid_changes_nothing(self, inventory_client, kitchen, bad):
         response = self.save(inventory_client, {'id': -1, **rect(**bad)})
         assert response.status_code == 400
@@ -173,6 +182,15 @@ class TestMoveListing:
         assert response.json['items'][0]['bucket_id'] == kitchen.id
         inventory_client.post('/listings/1/bucket', data={'bucket_id': ''})
         assert Listing.query.one().bucket_id is None
+
+    def test_item_details_for_the_rooms_page(self, inventory_client, db, kitchen):
+        db.session.add(Listing(title='Toaster', bucket=kitchen, icon='food/001_carrot.png', condition='Good',
+                               cost=12, suggested_price=20.5, quantity_on_hand=2))
+        db.session.commit()
+        item = inventory_client.post('/listings/1/bucket', data={'bucket_id': kitchen.id}).json['items'][0]
+        assert {k: item[k] for k in ('icon', 'condition', 'cost', 'price', 'quantity', 'photo')} == {
+            'icon': 'food/001_carrot.png', 'condition': 'Good', 'cost': '12.00', 'price': '20.50', 'quantity': 2,
+            'photo': None}
 
     @pytest.mark.parametrize('bucket_id', ['9', 'abc'])
     def test_unknown_bucket(self, inventory_client, db, bucket_id):

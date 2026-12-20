@@ -55,6 +55,7 @@ def new_listing():
     """Create a listing, optionally pre-filled from a JIRA ticket"""
     form = ListingForm()
     form.set_bucket_choices(Bucket.choices())
+    form.set_icon_choices()
     if request.method == 'GET':
         # The rooms page links here with the selected bucket
         form.bucket_id.data = request.args.get('bucket_id', '')
@@ -92,11 +93,13 @@ def edit_listing(listing_id):
     listing = db.session.get(Listing, listing_id) or abort(404)
     form = ListingForm()
     form.set_bucket_choices(Bucket.choices())
+    form.set_icon_choices()
 
     if request.method == 'GET':
         for name in LISTING_FIELDS + QUANTITY_FIELDS + ('jira_issue_key', 'status'):
             form[name].data = getattr(listing, name)
         form.bucket_id.data = str(listing.bucket_id or '')
+        form.icon.data = listing.icon or ''
         for link in listing.listings:
             form.listings.append_entry(link)
 
@@ -128,6 +131,7 @@ def save_listing(form, listing):
             setattr(listing, name, form[name].data or 0)
         listing.set_listings(form.listings.data)
         listing.bucket_id = int(form.bucket_id.data) if form.bucket_id.data else None
+        listing.icon = form.icon.data or None
         listing.jira_issue_key = form.jira_issue_key.data.upper() if form.jira_issue_key.data else None
         status_changed = listing.set_status(form.status.data)
 

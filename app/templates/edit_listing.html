@@ -53,6 +53,27 @@
         <template id="site-row-template">{{ site_row(form.blank_listing) }}</template>
         <button type="button" class="clicky-secondary btn-small" id="add-site">Add site</button>
     </fieldset>
+    <fieldset class="icon-picker">
+        <legend>Icon in the rooms inventory</legend>
+        {# Radio buttons for form.icon, grouped by the folders in static/img/inventory-UI/items #}
+        <label class="icon-pick icon-pick--none" title="No icon: the slot shows the first letter">
+            <input type="radio" name="{{ form.icon.name }}" value="" {{ 'checked' if not form.icon.data }}>
+            <span>{{ (form.title.data or '?')[:1]|upper }}</span>
+        </label>
+        {% set ns = namespace(group=None) %}
+        {% for value, label in form.icon.choices[1:] %}
+            {% set group = value.split('/')[0] if '/' in value else '' %}
+            {% if group != ns.group %}
+                {% set ns.group = group %}
+                <span class="icon-picker__group">{{ group }}</span>
+            {% endif %}
+            <label class="icon-pick" title="{{ label }}">
+                <input type="radio" name="{{ form.icon.name }}" value="{{ value }}" {{ 'checked' if form.icon.data == value }}>
+                <img src="{{ url_for('static', filename='img/inventory-UI/items/' ~ value) }}" alt="{{ value }}" loading="lazy">
+            </label>
+        {% endfor %}
+        {%- for error in form.icon.errors %}<span class="form__error">{{ error }}</span>{% endfor %}
+    </fieldset>
     {{ render_textarea(form.description) }}
     <div class="form__group">
         {{ form.images.label(class_="form__label") }}

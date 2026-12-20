@@ -1,26 +1,35 @@
-from flask import Blueprint, render_template, request, jsonify, current_app
+from flask import Blueprint, render_template, request, jsonify, current_app, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
 from app import db
 from app.forms import BucketForm
 from app.models import (Bucket, Listing, DEFAULT_GRID_COLUMNS, DEFAULT_GRID_ROWS, MAX_GRID_COLUMNS,
                         MAX_GRID_ROWS)
-from app.utils import require_role
+from app.utils import require_role, icon_choices, icon_label, CONTAINER_ICONS, DEFAULT_CONTAINER_ICON
 
 # Rooms: rectangles on a grid that items are kept in. The column on listings is bucket_id.
 bucket_bp = Blueprint('bucket', __name__)
 
 MAX_BUCKETS = 500
-BUCKET_FIELDS = ('label', 'color', 'style', 'x', 'y', 'width', 'height', 'parent_id')
+BUCKET_FIELDS = ('label', 'color', 'style', 'icon', 'x', 'y', 'width', 'height', 'parent_id')
 
 def rooms_data():
     """Everything rooms.js draws: every bucket, and every item that isn't archived"""
     items = Listing.query.filter(Listing.status != 'archived').order_by(Listing.title).all()
     return {
         'buckets': [b.to_dict() for b in Bucket.query.order_by(Bucket.id)],
-        'items': [{'id': i.id, 'title': i.title, 'status': i.status, 'quantity': i.quantity_on_hand,
-                   'bucket_id': i.bucket_id} for i in items],
+        'items': [item_data(i) for i in items],
     }
+
+def money(value):
+    return None if value is None else f'{value:.2f}'
+
+def item_data(item):
+    """What rooms.js shows for an item: its slot, and the small window that opens when it's clicked"""
+    return {'id': item.id, 'title': item.title, 'status': item.status, 'quantity': item.quantity_on_hand,
+            'bucket_id': item.bucket_id, 'icon': item.icon, 'condition': item.condition,
+            'cost': money(item.cost), 'price': money(item.list_price or item.suggested_price),
+            'photo': url_for('listing.listing_image', filename=item.images[0].filename) if item.images else None}
 
 def grid_size(buckets):
     """The current user's grid in cells: what they saved, or the default, grown to fit every bucket"""
@@ -47,6 +56,8 @@ def rooms():
                          rows=rows,
                          max_columns=MAX_GRID_COLUMNS,
                          max_rows=MAX_GRID_ROWS,
+                         container_icons=[(icon, icon_label(icon)) for icon in icon_choices(CONTAINER_ICONS)],
+                         default_container_icon=DEFAULT_CONTAINER_ICON,
                          current_page='rooms')
 
 @bucket_bp.route('/rooms/layout', methods=['POST'])
@@ -74,7 +85,7 @@ def save_layout():
         if not isinstance(entry, dict) or type(entry.get('id')) is not int:
             return layout_error('The layout could not be read. Please reload the page.')
         values = {name: entry.get(name) for name in BUCKET_FIELDS}
-        for name in ('label', 'color', 'style'):
+        for name in ('label', 'color', 'style', 'icon'):
             values[name] = None if values[name] is None else str(values[name])
         form = BucketForm(formdata=None, data=values, meta={'csrf': False})
         if not form.validate():
@@ -110,7 +121,7 @@ def save_layout():
         kept = {}
         for id, form in forms.items():
             bucket = existing.get(id) or Bucket()
-            for name in ('label', 'color', 'style', 'x', 'y', 'width', 'height'):
+            for name in ('label', 'color', 'style', 'icon', 'x', 'y', 'width', 'height'):
                 setattr(bucket, name, form[name].data)
             db.session.add(bucket)
             kept[id] = bucket

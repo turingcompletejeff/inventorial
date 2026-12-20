@@ -15,7 +15,9 @@ $(function() {
   };
   const EDGE = 8;  // art pixels at each side of a panel that keep their shape; the rest stretches
   const SLOT = 20;  // slot art is 20 x 20 art pixels
-  const art = {};  // loaded images, by file name
+  const ICON = 32;  // container and item icons are 32 x 32
+  const DEFAULT_ICON = $("#rooms-canvas").data("default-icon");
+  const art = {};  // images by path under static/img/inventory-UI: null while loading
 
   const $canvas = $("#rooms-canvas");
   const canvas = $canvas[0];
@@ -36,15 +38,23 @@ $(function() {
   const ratio = window.devicePixelRatio || 1;
   const GRIP = 12;  // room in pixels past the grid for the grid's resize grip
 
+  // Viewing, rooms are drawn at 2 screen pixels per art pixel, rounded to whole device pixels
+  const VIEW_PX = Math.max(1, Math.round(2 * ratio)) / ratio;
+
+  // Pictures load the first time they're drawn, and everything is drawn again once one arrives
   const artUrl = $canvas.data("art-url");
-  new Set(Object.values(STYLES).flatMap(style => [style.panel, style.slot])).forEach(file => {
-    const img = new Image();
-    img.onload = () => {
-      art[file] = img;
-      render();
-    };
-    img.src = artUrl + file;
-  });
+  function image(path) {
+    if (!(path in art)) {
+      art[path] = null;
+      const img = new Image();
+      img.onload = () => {
+        art[path] = img;
+        render();
+      };
+      img.src = artUrl + path;
+    }
+    return art[path];
+  }
 
   // Editing shows the whole grid. Viewing only needs room for the rooms, so the page
   // only scrolls when they don't fit.
@@ -57,12 +67,17 @@ $(function() {
       width = (Math.max(0, ...data.buckets.map(b => b.x + b.width)) + 1) * CELL;
       height = (Math.max(0, ...data.buckets.map(b => b.y + b.height)) + 1) * CELL;
     }
-    canvas.width = width * ratio;  // sharp lines on high density screens
-    canvas.height = height * ratio;
-    canvas.style.width = width + "px";
-    canvas.style.height = height + "px";
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.imageSmoothingEnabled = false;  // resizing the canvas resets this
+    sizeCanvasTo(canvas, width, height);
+  }
+
+  function sizeCanvasTo(target, width, height) {
+    target.width = width * ratio;  // sharp lines on high density screens
+    target.height = height * ratio;
+    target.style.width = width + "px";
+    target.style.height = height + "px";
+    const g = target.getContext("2d");
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.imageSmoothingEnabled = false;  // resizing a canvas resets this
   }
 
   // The grid can't shrink past the rooms on it
@@ -172,6 +187,8 @@ $(function() {
 
   // ---------- Drawing ----------
 
+  let hits = [];  // the filled slots on the rooms canvas: {x, y, size, item | bucket, more}
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -195,10 +212,21 @@ $(function() {
       ctx.lineTo(gx + GRIP, gy + GRIP);
       ctx.lineTo(gx - GRIP, gy + GRIP);
       ctx.fill();
-    }
 
-    // Outer buckets first, so the ones inside them are drawn on top
-    data.buckets.slice().sort((a, b) => depth(a) - depth(b) || a.id - b.id).forEach(drawBucket);
+      // Every bucket where it is, outer ones first so the ones inside are drawn on top
+      data.buckets.slice().sort((a, b) => depth(a) - depth(b) || a.id - b.id).forEach(drawEditBucket);
+    } else {
+      // Viewing shows the rooms. What's inside a room, items and containers, sits in its slots
+      hits = [];
+      data.buckets.filter(b => !b.parent_id).forEach(b => {
+        const r = rectOf(b);
+        drawRoom(ctx, b, r.x * CELL, r.y * CELL, r.width * CELL, r.height * CELL, VIEW_PX, hits);
+        if (b.id === selectedId) {
+          highlight(ctx, r.x * CELL, r.y * CELL, r.width * CELL, r.height * CELL);
+        }
+      });
+      drawContainerWindow();
+    }
 
     if (drag && drag.type === "draw") {
       const r = drawRect(drag);
@@ -210,21 +238,26 @@ $(function() {
     }
   }
 
-  // Screen pixels for each art pixel: bigger art in bigger rooms, kept to whole device pixels
+  // Screen pixels for each art pixel while editing: bigger art in bigger rooms, kept to whole device pixels
   function artScale(w, h) {
     return Math.max(1, Math.round((Math.min(w, h) >= 6 * CELL ? 2 : 1) * ratio)) / ratio;
   }
 
+  // An icon's size: a whole number of device pixels for each of its pixels, fitting in a slot
+  function iconSize(px) {
+    return ICON * Math.max(1, Math.floor(16 * px * ratio / ICON)) / ratio;
+  }
+
   // Nine-slice: the corners are drawn as they are, the edges stretch along their length, and the
   // middle is filled with the panel's plain center color so the art's cracks don't stretch
-  function drawPanel(img, x, y, w, h, px) {
+  function drawPanel(g, img, x, y, w, h, px) {
     const d = Math.min(EDGE * px, w / 2, h / 2);
     const sx = [0, EDGE, img.width - EDGE, img.width], dx = [x, x + d, x + w - d, x + w];
     const sy = [0, EDGE, img.height - EDGE, img.height], dy = [y, y + d, y + h - d, y + h];
     for (let i = 0; i < 3; i++) {
       for (let j = 0; j < 3; j++) {
         const middle = i === 1 && j === 1;
-        ctx.drawImage(img, middle ? img.width / 2 : sx[i], middle ? img.height / 2 : sy[j],
+        g.drawImage(img, middle ? img.width / 2 : sx[i], middle ? img.height / 2 : sy[j],
           middle ? 1 : sx[i + 1] - sx[i], middle ? 1 : sy[j + 1] - sy[j],
           dx[i], dy[j], dx[i + 1] - dx[i], dy[j + 1] - dy[j]);
       }
@@ -233,103 +266,285 @@ $(function() {
   }
 
   // Outlined text, like an item count in a game
-  function shadowText(text, x, y, color, shadow) {
-    ctx.fillStyle = shadow;
-    ctx.fillText(text, x + 1, y + 1);
-    ctx.fillStyle = color;
-    ctx.fillText(text, x, y);
+  function shadowText(g, text, x, y, color, shadow) {
+    g.fillStyle = shadow;
+    g.fillText(text, x + 1, y + 1);
+    g.fillStyle = color;
+    g.fillText(text, x, y);
   }
 
-  // A slot for each item directly in the bucket, and empty slots for the rest of the space.
-  // Items that don't fit are counted on the last slot.
-  function drawSlots(bucket, style, left, top, right, bottom, px) {
-    const img = art[style.slot];
+  // A light highlight and white outline, like a hovered inventory slot
+  function highlight(g, x, y, w, h) {
+    g.fillStyle = "rgba(255, 255, 255, 0.15)";
+    g.fillRect(x, y, w, h);
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 2;
+    g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  }
+
+  const LABEL = 18;  // room for a label above the slots
+
+  // A bucket's panel with its color tag and label. Returns the width of the panel's edge.
+  function drawFrame(g, bucket, x, y, w, h, px) {
+    const style = STYLES[bucket.style] || STYLES.stone;
+    const panel = image(style.panel);
+    const d = panel ? drawPanel(g, panel, x, y, w, h, px) : 0;
+    if (!panel) {
+      g.fillStyle = "#555";
+      g.fillRect(x, y, w, h);
+    }
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    // The bucket's color is a tag in front of its label
+    const pad = Math.max(3, d / 2), tag = 8;
+    g.fillStyle = style.shadow;
+    g.fillRect(x + pad, y + pad + 2, tag + 2, tag + 2);
+    g.fillStyle = bucket.color;
+    g.fillRect(x + pad + 1, y + pad + 3, tag, tag);
+    g.font = "bold 14px 'Share Tech', sans-serif";
+    g.textAlign = "left";
+    g.textBaseline = "top";
+    shadowText(g, bucket.label.toUpperCase(), x + pad + tag + 6, y + pad, style.text, style.shadow);
+    g.restore();
+    return d;
+  }
+
+  // A room as an inventory: its containers, then its items, each in a slot, then empty slots.
+  // What doesn't fit is counted on the last slot. Filled slots are added to slotHits for clicks.
+  function drawRoom(g, bucket, x, y, w, h, px, slotHits) {
+    const style = STYLES[bucket.style] || STYLES.stone;
+    const d = drawFrame(g, bucket, x, y, w, h, px);
+    const pad = Math.max(3, d / 2);
+    const left = x + d, top = Math.max(y + pad + LABEL, y + d), right = x + w - d, bottom = y + h - d;
+    const slot = image(style.slot);
     const size = SLOT * px, step = size + px;
     const columns = Math.floor((right - left + px) / step);
     const rows = Math.floor((bottom - top + px) / step);
-    if (!img || columns < 1 || rows < 1) {
-      return false;
-    }
-    const items = itemsIn(bucket.id);
+    const contents = [...childrenOf(bucket.id).map(b => ({bucket: b})), ...itemsIn(bucket.id).map(i => ({item: i}))];
     const slots = columns * rows;
-    left += (right - left + px - columns * step) / 2;  // center the slots in the space
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    if (!slot || slots < 1) {
+      const count = totalItems(bucket.id);
+      if (count && h >= 2 * CELL) {
+        g.font = "12px 'Share Tech Mono', monospace";
+        g.textAlign = "right";
+        g.textBaseline = "bottom";
+        shadowText(g, itemCount(count), x + w - pad, y + h - pad / 2, style.text, style.shadow);
+      }
+      return;
+    }
+    const start = left + (right - left + px - columns * step) / 2;  // center the slots in the space
     for (let n = 0; n < slots; n++) {
-      const sx = left + (n % columns) * step, sy = top + Math.floor(n / columns) * step;
-      ctx.drawImage(img, sx, sy, size, size);
-      const item = items[n];
-      if (!item) {
+      const sx = start + (n % columns) * step, sy = top + Math.floor(n / columns) * step;
+      g.drawImage(slot, sx, sy, size, size);
+      const content = contents[n];
+      if (!content) {
         continue;
       }
-      const more = n === slots - 1 && items.length > slots;
-      ctx.font = `bold ${px > 1 ? 18 : 11}px 'Share Tech Mono', monospace`;
-      shadowText(more ? "+" + (items.length - n) : item.title.charAt(0).toUpperCase(),
-        sx + size / 2, sy + size / 2, "#ffffff", "#1a1a1a");
-      if (!more && item.quantity > 1 && px > 1) {  // small slots only have room for the letter
-        ctx.font = `bold ${px > 1 ? 12 : 9}px 'Share Tech Mono', monospace`;
-        ctx.textAlign = "right";
-        ctx.textBaseline = "bottom";
-        shadowText(String(item.quantity), sx + size - 2 * px, sy + size - px, "#ffffff", "#1a1a1a");
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
+      if (n === slots - 1 && contents.length > slots) {
+        g.font = "bold 16px 'Share Tech Mono', monospace";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        shadowText(g, "+" + (contents.length - n), sx + size / 2, sy + size / 2, "#ffffff", "#1a1a1a");
+        slotHits.push({x: sx, y: sy, size: size, bucket: bucket, more: true});
+        break;
       }
+      drawSlotContent(g, content, sx, sy, size, px);
+      slotHits.push({x: sx, y: sy, size: size, ...content});
     }
-    return true;
   }
 
-  function drawBucket(bucket) {
+  // A container shows its icon and how many items are in it. An item shows its icon, or the first
+  // letter of its title, and its quantity.
+  function drawSlotContent(g, content, x, y, size, px) {
+    const path = content.bucket ? "containers/" + (content.bucket.icon || DEFAULT_ICON)
+      : content.item.icon ? "items/" + content.item.icon : null;
+    const icon = path && image(path);
+    if (icon) {
+      const s = iconSize(px);
+      g.drawImage(icon, x + (size - s) / 2, y + (size - s) / 2, s, s);
+    } else if (content.item) {
+      g.font = `bold ${px > 1 ? 18 : 11}px 'Share Tech Mono', monospace`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      shadowText(g, content.item.title.charAt(0).toUpperCase(), x + size / 2, y + size / 2, "#ffffff", "#1a1a1a");
+    }
+    const count = content.bucket ? totalItems(content.bucket.id) : content.item.quantity;
+    if (count > 1 || (content.bucket && count)) {
+      g.font = "bold 12px 'Share Tech Mono', monospace";
+      g.textAlign = "right";
+      g.textBaseline = "bottom";
+      shadowText(g, String(count), x + size - 2 * px, y + size - px / 2, "#ffffff", "#1a1a1a");
+    }
+    if (content.bucket && content.bucket.id === selectedId) {
+      highlight(g, x, y, size, size);
+    }
+  }
+
+  // Editing draws every bucket where it is on the grid, without slots
+  function drawEditBucket(bucket) {
     const r = rectOf(bucket);
     const x = r.x * CELL, y = r.y * CELL, w = r.width * CELL, h = r.height * CELL;
-    const selected = bucket.id === selectedId;
-    const style = STYLES[bucket.style] || STYLES.stone;
-    const px = artScale(w, h);
-
-    const panel = art[style.panel];
-    const d = panel ? drawPanel(panel, x, y, w, h, px) : 0;
-    if (!panel) {
-      ctx.fillStyle = "#555";
-      ctx.fillRect(x, y, w, h);
-    }
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    // The bucket's color is a tag in front of its label
-    const pad = Math.max(3, d / 2), tag = 8;
-    ctx.fillStyle = style.shadow;
-    ctx.fillRect(x + pad, y + pad + 2, tag + 2, tag + 2);
-    ctx.fillStyle = bucket.color;
-    ctx.fillRect(x + pad + 1, y + pad + 3, tag, tag);
-    ctx.font = "bold 14px 'Share Tech', sans-serif";
-    ctx.textBaseline = "top";
-    shadowText(bucket.label.toUpperCase(), x + pad + tag + 6, y + pad, style.text, style.shadow);
-
-    const labelBottom = y + pad + 18;
-    const hasSlots = drawSlots(bucket, style, x + d, Math.max(labelBottom, y + d), x + w - d, y + h - d, px);
-    const count = totalItems(bucket.id);
-    if (!hasSlots && count && h >= 2 * CELL) {
-      ctx.font = "12px 'Share Tech Mono', monospace";
-      ctx.textAlign = "right";
-      ctx.textBaseline = "bottom";
-      shadowText(itemCount(count), x + w - pad, y + h - pad / 2, style.text, style.shadow);
-    }
-    ctx.restore();
-
-    if (selected) {
-      // A light highlight and outline, like a hovered inventory slot
-      ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
-      ctx.fillRect(x, y, w, h);
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-    }
-
-    if (selected && editing) {
+    drawFrame(ctx, bucket, x, y, w, h, artScale(w, h));
+    if (bucket.id === selectedId) {
+      highlight(ctx, x, y, w, h);
       ctx.fillStyle = "#1565c0";
       ctx.fillRect(x + w - 6, y + h - 6, 12, 12);
     }
+  }
+
+  // ---------- Windows: an open container, and an item's details ----------
+
+  const $containerWindow = $("#container-window");
+  const containerCanvas = $("#container-canvas")[0];
+  const containerCtx = containerCanvas.getContext("2d");
+  let openId = null;  // the container that's open
+  let windowHits = [];
+  const WINDOW_COLUMNS = 6;
+
+  function isContainer(bucket) {
+    return !!(bucket && bucket.parent_id);
+  }
+
+  // Position a window next to a slot, inside the rooms area
+  function placeWindow($window, anchor) {
+    const area = $(".rooms-layout")[0].getBoundingClientRect();
+    const width = $window.outerWidth();
+    let left = anchor.right - area.left + 8;
+    if (anchor.right + width + 8 > window.innerWidth) {
+      left = Math.max(0, anchor.left - area.left - width - 8);
+    }
+    $window.css({left: left, top: Math.max(0, anchor.top - area.top)});
+  }
+
+  function openContainer(bucket, anchor) {
+    closeItem();
+    openId = bucket.id;
+    $containerWindow.prop("hidden", false);
+    $("#container-back").prop("hidden", !isContainer(byId(bucket.parent_id)));
+    drawContainerWindow();
+    if (anchor) {
+      placeWindow($containerWindow, anchor);
+    }
+  }
+
+  function closeContainer() {
+    openId = null;
+    $containerWindow.prop("hidden", true);
+  }
+
+  // The open container, as big as its contents need
+  function drawContainerWindow() {
+    const bucket = byId(openId);
+    if (!bucket || editing) {
+      closeContainer();
+      return;
+    }
+    const px = VIEW_PX, d = EDGE * px, step = SLOT * px + px;
+    const count = childrenOf(bucket.id).length + itemsIn(bucket.id).length;
+    const rows = Math.min(6, Math.max(2, Math.ceil((count + 1) / WINDOW_COLUMNS)));
+    const width = 2 * d + WINDOW_COLUMNS * step + 2 * px;
+    const height = Math.max(d, 4 + LABEL) + rows * step + d + px;
+    sizeCanvasTo(containerCanvas, width, height);
+    windowHits = [];
+    drawRoom(containerCtx, bucket, 0, 0, width, height, px, windowHits);
+  }
+
+  $("#container-close").on("click", closeContainer);
+  $("#container-back").on("click", function() {
+    const parent = byId(byId(openId).parent_id);
+    select(parent.id);
+    openContainer(parent);
+  });
+
+  const $itemWindow = $("#item-window");
+
+  function showItem(item, anchor) {
+    const bucket = byId(item.bucket_id);
+    $("#item-title").text(item.title);
+    $("#item-picture").empty().append(item.photo
+      ? $("<img>", {src: item.photo, alt: ""})
+      : item.icon ? $("<img>", {src: artUrl + "items/" + item.icon, alt: "", class: "pixelated"})
+        : $("<span>").text(item.title.charAt(0).toUpperCase()));
+    const details = [["Status", item.status], ["Condition", item.condition], ["On hand", item.quantity],
+      ["Cost", item.cost && "$" + item.cost], ["Price", item.price && "$" + item.price],
+      ["In", bucket && path(bucket)]];
+    $("#item-details").empty().append(details.filter(([, value]) => value !== null && value !== undefined && value !== "")
+      .flatMap(([name, value]) => [$("<dt>").text(name), $("<dd>").text(value)]));
+    $("#item-open").data("url", `${listingUrl}/${item.id}`);
+    $itemWindow.prop("hidden", false);
+    placeWindow($itemWindow, anchor);
+  }
+
+  function closeItem() {
+    $itemWindow.prop("hidden", true);
+  }
+
+  $("#item-close").on("click", closeItem);
+  $("#item-open").on("click", function() {
+    window.location.href = $(this).data("url");
+  });
+
+  $(document).on("keydown", function(e) {
+    if (e.key === "Escape") {
+      if (!$itemWindow.prop("hidden")) {
+        closeItem();
+      } else {
+        closeContainer();
+      }
+    }
+  });
+
+  // The filled slot under a point in a canvas's pixels
+  function hitAt(list, x, y) {
+    return list.find(h => x >= h.x && x < h.x + h.size && y >= h.y && y < h.y + h.size) || null;
+  }
+
+  function pixelsAt(e, target) {
+    const box = target.getBoundingClientRect();
+    return {x: e.clientX - box.left, y: e.clientY - box.top};
+  }
+
+  // A slot's place on the page, for a window to open next to
+  function slotBox(hit, target) {
+    const box = target.getBoundingClientRect();
+    return {left: box.left + hit.x, top: box.top + hit.y, right: box.left + hit.x + hit.size};
+  }
+
+  // Clicking a slot: an item shows its details, a container opens, and +N shows the room's list
+  function clickSlot(hit, target) {
+    if (hit.item) {
+      showItem(hit.item, slotBox(hit, target));
+    } else if (hit.more) {
+      select(hit.bucket.id);
+    } else {
+      select(hit.bucket.id);
+      openContainer(hit.bucket, slotBox(hit, target));
+    }
+  }
+
+  $(containerCanvas).on("mousedown", function(e) {
+    const p = pixelsAt(e, containerCanvas);
+    const hit = hitAt(windowHits, p.x, p.y);
+    if (hit) {
+      clickSlot(hit, containerCanvas);
+    }
+  }).on("mousemove", function(e) {
+    const p = pixelsAt(e, containerCanvas);
+    const hit = hitAt(windowHits, p.x, p.y);
+    containerCanvas.style.cursor = hit ? "pointer" : "default";
+    containerCanvas.title = hit ? hitTitle(hit) : "";
+  });
+
+  function hitTitle(hit) {
+    return hit.item ? hit.item.title : hit.more ? "More in " + hit.bucket.label : hit.bucket.label;
+  }
+
+  // Viewing, only rooms take clicks and drops; containers are in their slots
+  function roomAt(point) {
+    return data.buckets.find(b => !b.parent_id && point.x >= b.x && point.x <= b.x + b.width &&
+      point.y >= b.y && point.y <= b.y + b.height) || null;
   }
 
   // ---------- Mouse ----------
@@ -374,7 +589,17 @@ $(function() {
     const bucket = bucketAt(point);
 
     if (!editing) {
-      select(bucket ? bucket.id : null);
+      const p = pixelsAt(e, canvas);
+      const hit = hitAt(hits, p.x, p.y);
+      if (hit) {
+        clickSlot(hit, canvas);
+      } else {
+        const room = roomAt(point);
+        closeItem();
+        closeContainer();
+        select(room ? room.id : null);
+      }
+      return;
     } else if (onHandle(point)) {
       const b = byId(selectedId);
       drag = {type: "resize", bucket: b, width: b.width, height: b.height};
@@ -395,7 +620,10 @@ $(function() {
     }
     const point = pointAt(e);
     if (!editing) {
-      canvas.style.cursor = bucketAt(point) ? "pointer" : "default";
+      const p = pixelsAt(e, canvas);
+      const hit = hitAt(hits, p.x, p.y);
+      canvas.style.cursor = hit || roomAt(point) ? "pointer" : "default";
+      canvas.title = hit ? hitTitle(hit) : "";
     } else if (onHandle(point) || onGridGrip(point)) {
       canvas.style.cursor = "nwse-resize";
     } else if (bucketAt(point) && !drawInside && !e.shiftKey) {
@@ -505,7 +733,7 @@ $(function() {
     const parent = containerFor(rect, []);
     const bucket = {
       id: nextNewId--, label: parent ? "New space" : "New room",
-      color: PALETTE[data.buckets.length % PALETTE.length], style: parent ? parent.style : "stone",
+      color: PALETTE[data.buckets.length % PALETTE.length], style: parent ? parent.style : "stone", icon: null,
       ...rect, parent_id: parent ? parent.id : null,
     };
     data.buckets.push(bucket);
@@ -529,6 +757,8 @@ $(function() {
 
   function setEditing(on) {
     editing = on;
+    closeItem();
+    closeContainer();
     $("#rooms-page").toggleClass("rooms-editing", on).toggleClass("rooms-viewing", !on);
     if (on && fitGrid) {
       // Until they pick a size, the grid is as wide as fits without scrolling
@@ -619,13 +849,23 @@ $(function() {
     e.originalEvent.dataTransfer.effectAllowed = "move";
   });
 
-  $canvas.on("dragover", function(e) {
-    if (!editing && bucketAt(pointAt(e.originalEvent))) {
+  // Where a dragged item lands: a container's slot, or else the room (or open container) under it
+  function dropTarget(e, target) {
+    const p = pixelsAt(e.originalEvent, target);
+    const hit = hitAt(target === canvas ? hits : windowHits, p.x, p.y);
+    if (hit && hit.bucket && !hit.more) {
+      return hit.bucket;
+    }
+    return target === canvas ? roomAt(pointAt(e.originalEvent)) : byId(openId);
+  }
+
+  $(canvas).add(containerCanvas).on("dragover", function(e) {
+    if (!editing && dropTarget(e, this)) {
       e.preventDefault();
     }
   }).on("drop", function(e) {
     e.preventDefault();
-    const bucket = bucketAt(pointAt(e.originalEvent));
+    const bucket = dropTarget(e, this);
     const itemId = e.originalEvent.dataTransfer.getData("text/plain");
     if (bucket && itemId) {
       select(bucket.id);
@@ -687,7 +927,10 @@ $(function() {
     }
     $("#bucket-color").val(bucket.color);
     $(".swatch").removeClass("selected").filter(`[data-color="${bucket.color}"]`).addClass("selected");
-    $(".style-pick").removeClass("selected").attr("aria-pressed", false)
+    $("#container-icon-group").prop("hidden", !isContainer(bucket));
+    $(".icon-choice").removeClass("selected").attr("aria-pressed", false)
+      .filter(`[data-icon="${bucket.icon || DEFAULT_ICON}"]`).addClass("selected").attr("aria-pressed", true);
+    $(".style-pick[data-style]").removeClass("selected").attr("aria-pressed", false)
       .filter(`[data-style="${bucket.style}"]`).addClass("selected").attr("aria-pressed", true);
 
     const children = childrenOf(bucket.id);
@@ -741,7 +984,15 @@ $(function() {
     setColor($(this).data("color"));
   });
 
-  $(".style-pick").on("click", function() {
+  // Only containers, buckets inside other buckets, pick an icon
+  $(".icon-choice").on("click", function() {
+    byId(selectedId).icon = $(this).data("icon");
+    changed();
+    render();
+    showPanel();
+  });
+
+  $(".style-pick[data-style]").on("click", function() {
     byId(selectedId).style = $(this).data("style");
     changed();
     render();
@@ -751,6 +1002,10 @@ $(function() {
   $("#bucket-children").on("click", ".js-select-bucket", function(e) {
     e.preventDefault();
     select($(this).data("id"));
+    if (!editing) {
+      const box = this.getBoundingClientRect();
+      openContainer(byId($(this).data("id")), {left: box.left - 8, top: box.top, right: box.left - 8});
+    }
   });
 
   $("#delete-bucket").on("click", deleteBucket);

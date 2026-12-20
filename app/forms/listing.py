@@ -4,6 +4,7 @@ from wtforms import (Form, FieldList, FormField, StringField, TextAreaField, Sel
                      URLField, SubmitField)
 from wtforms.validators import DataRequired, Length, NumberRange, Optional, Regexp, URL, ValidationError
 from app.models.listing import LISTING_STATUSES, LISTING_CONDITIONS, LISTING_SITES
+from app.utils.icons import icon_choices, icon_label, ITEM_ICONS
 
 JIRA_KEY_PATTERN = r'^[A-Za-z][A-Za-z0-9_]*-[0-9]+$'
 MAX_PRICE = 99999999
@@ -48,6 +49,8 @@ class ListingForm(FlaskForm):
     listings = FieldList(FormField(ListingLinkForm), max_entries=MAX_LINKS)
     # Choices come from the buckets table, see set_bucket_choices()
     bucket_id = SelectField('Room', choices=[('', 'not in a room')], default='')
+    # Choices are the files in static/img/inventory-UI/items, see set_icon_choices()
+    icon = SelectField('Icon', choices=[('', 'none')], default='')
     list_price = price_field('List price')
     sold_price = price_field('Sold price')
     images = MultipleFileField('Add photos')
@@ -61,6 +64,9 @@ class ListingForm(FlaskForm):
     def set_bucket_choices(self, choices):
         """choices: (id, path) pairs, as Bucket.choices() gives them."""
         self.bucket_id.choices = [('', 'not in a room')] + [(str(id), path) for id, path in choices]
+
+    def set_icon_choices(self):
+        self.icon.choices = [('', 'none')] + [(icon, icon_label(icon)) for icon in icon_choices(ITEM_ICONS)]
 
     def validate_max_quantity(self, field):
         if field.data is not None and self.min_quantity.data is not None and field.data < self.min_quantity.data:

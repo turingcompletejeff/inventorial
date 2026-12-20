@@ -1,6 +1,7 @@
 /* Rooms dashboard, see js/rooms.js */
 
 .rooms-layout {
+  position: relative;  /* the windows below are placed inside it */
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
@@ -171,4 +172,114 @@
 
 .style-pick.selected {
   border-color: var(--info);
+}
+
+.style-pick.icon-choice img {
+  width: 32px;  /* container icons are 32 x 32 */
+}
+
+/* Windows over the rooms: an open container, and an item's details */
+.rooms-window {
+  position: absolute;
+  z-index: 20;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+}
+
+.rooms-window[hidden] {
+  display: none;
+}
+
+#container-canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.rooms-window__buttons {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+}
+
+.rooms-window__buttons button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid #202020;
+  border-radius: 2px;
+  background: #8b8b8b;
+  color: #ffffff;
+  font-weight: bold;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rooms-window__buttons button:hover {
+  background: #a8a8a8;
+}
+
+.rooms-window__buttons button[hidden] {
+  display: none;
+}
+
+.item-window {
+  width: 260px;
+  padding: 12px 14px 14px;
+  background: #3b3b3b;
+  border: 3px solid #1e1e1e;
+  outline: 2px solid #8b8b8b;
+  outline-offset: -5px;
+  color: #f4f4ee;
+}
+
+.item-window__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 28px 8px 0;
+}
+
+.item-window__head h3 {
+  margin: 0;
+  font-size: 1.05em;
+  overflow-wrap: anywhere;
+}
+
+.item-window__picture {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  background: #555;
+  border: 2px solid #1e1e1e;
+  font-size: 1.6em;
+  font-weight: bold;
+}
+
+.item-window__picture img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.item-window__picture img.pixelated {
+  width: 32px;
+  image-rendering: pixelated;
+}
+
+.item-window__details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0 0 12px;
+}
+
+.item-window__details dt {
+  color: #c8c8c0;
+}
+
+.item-window__details dd {
+  margin: 0;
 }

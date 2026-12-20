@@ -31,6 +31,8 @@ class Listing(db.Model):
     listings = db.Column(db.JSON, nullable=False, default=list, server_default='[]')
     # Where the item is kept, a room or a space in one, see Bucket
     bucket_id = db.Column(db.Integer, db.ForeignKey('buckets.id', ondelete='SET NULL'), nullable=True, index=True)
+    # Its picture in the rooms inventory: a file in static/img/inventory-UI/items, such as 'food/001_carrot.png'
+    icon = db.Column(db.String(200), nullable=True)
 
     # Calculated from sources, see recalculate_prices()
     price_min = db.Column(db.Numeric(10, 2), nullable=True)

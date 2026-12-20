@@ -76,7 +76,8 @@ class TestListings:
                                      {'min_quantity': '5', 'max_quantity': '4'},
                                      {'listings-0-site': 'etsy', 'listings-0-url': 'https://etsy.com/1'},
                                      {'listings-0-site': 'ebay', 'listings-0-url': 'javascript:alert(1)'},
-                                     {'listings-0-site': 'ebay'}])
+                                     {'listings-0-site': 'ebay'}, {'icon': 'containers/backpack.png'},
+                                     {'icon': 'food/nope.png'}])
     def test_invalid_form_not_saved(self, inventory_client, bad):
         assert inventory_client.post('/listings/new', data=form_data(**bad)).status_code == 200
         assert Listing.query.count() == 0
@@ -86,6 +87,14 @@ class TestListings:
         inventory_client.post(f'/listings/{listing.id}/edit', data=form_data(title='Elm chair', status='sold', sold_price='30'))
         assert (listing.title, listing.sold_price) == ('Elm chair', Decimal('30'))
         assert listing.sold_at is not None
+
+    def test_icon_from_the_items_folder(self, inventory_client, listing):
+        page = inventory_client.get(f'/listings/{listing.id}/edit').data.decode()
+        assert 'value="food/001_carrot.png"' in page and 'title="carrot"' in page
+        inventory_client.post(f'/listings/{listing.id}/edit', data=form_data(icon='food/001_carrot.png'))
+        assert listing.icon == 'food/001_carrot.png'
+        inventory_client.post(f'/listings/{listing.id}/edit', data=form_data(icon=''))
+        assert listing.icon is None
 
     def test_delete_photo_removes_file(self, inventory_client, app, db, listing):
         path = os.path.join(app.config['LISTING_UPLOAD_FOLDER'], 'x.png')

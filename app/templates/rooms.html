@@ -39,6 +39,7 @@
                     data-columns="{{ columns }}" data-rows="{{ rows }}"
                     data-max-columns="{{ max_columns }}" data-max-rows="{{ max_rows }}"
                     data-grid-saved="{{ (current_user.rooms_columns is not none)|tojson }}" data-selected="{{ selected or '' }}"
+                    data-default-icon="{{ default_container_icon }}"
                     data-art-url="{{ url_for('static', filename='img/inventory-UI/') }}"
                     data-layout-url="{{ url_for('bucket.save_layout') }}"
                     data-listing-url="{{ url_for('listing.list_listings') }}"
@@ -81,6 +82,17 @@
                 </div>
             </div>
 
+            <div class="form__group edit-only" id="container-icon-group" hidden>
+                <span class="form__label">Container icon</span>
+                <div class="style-picks">
+                    {% for icon, label in container_icons %}
+                    <button type="button" class="style-pick icon-choice" data-icon="{{ icon }}" title="{{ label|capitalize }}" aria-pressed="false">
+                        <img src="{{ url_for('static', filename='img/inventory-UI/containers/' ~ icon) }}" alt="{{ label|capitalize }}">
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+
             <h3>Inside</h3>
             <ul class="bucket-list" id="bucket-children"></ul>
 
@@ -102,6 +114,27 @@
             </div>
         </div>
     </aside>
+
+    {# Viewing: a container opened from its slot, and an item's details #}
+    <div class="rooms-window" id="container-window" hidden>
+        <div class="rooms-window__buttons">
+            <button type="button" id="container-back" title="Back to the container it's in" aria-label="Back">&lsaquo;</button>
+            <button type="button" id="container-close" title="Close" aria-label="Close">&times;</button>
+        </div>
+        <canvas id="container-canvas"></canvas>
+    </div>
+
+    <div class="rooms-window item-window" id="item-window" role="dialog" aria-labelledby="item-title" hidden>
+        <div class="rooms-window__buttons">
+            <button type="button" id="item-close" title="Close" aria-label="Close">&times;</button>
+        </div>
+        <div class="item-window__head">
+            <div class="item-window__picture" id="item-picture"></div>
+            <h3 id="item-title"></h3>
+        </div>
+        <dl class="item-window__details" id="item-details"></dl>
+        <button type="button" class="clicky-primary btn-small" id="item-open">Open listing</button>
+    </div>
 </div>
 
 </div>
