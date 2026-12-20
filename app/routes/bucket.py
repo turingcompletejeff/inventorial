@@ -1,3 +1,4 @@
+import math
 from flask import Blueprint, render_template, request, jsonify, current_app, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
@@ -42,8 +43,8 @@ def item_data(item):
 
 def grid_size(buckets):
     """The current user's grid in cells: what they saved, or the default, grown to fit every bucket"""
-    columns = max([current_user.rooms_columns or DEFAULT_GRID_COLUMNS] + [b['x'] + b['width'] for b in buckets])
-    rows = max([current_user.rooms_rows or DEFAULT_GRID_ROWS] + [b['y'] + b['height'] for b in buckets])
+    columns = math.ceil(max([current_user.rooms_columns or DEFAULT_GRID_COLUMNS] + [b['x'] + b['width'] for b in buckets]))
+    rows = math.ceil(max([current_user.rooms_rows or DEFAULT_GRID_ROWS] + [b['y'] + b['height'] for b in buckets]))
     return min(columns, MAX_GRID_COLUMNS), min(rows, MAX_GRID_ROWS)
 
 def layout_error(message):

@@ -149,6 +149,21 @@ class TestSaveLayout:
         assert small_bag.path == 'Kitchen > Fridge > Bag > Small bag'
         assert response.json['buckets'] == [b.to_dict() for b in (kitchen, fridge, bag, small_bag)]
 
+    def test_furniture_stands_between_the_dots(self, inventory_client, db):
+        response = self.save(inventory_client, {'id': -1, **rect()}, {'id': -2, **furniture(x=3.40625, y=4.5)})
+        assert response.status_code == 200
+        fridge = Bucket.query.filter_by(label='Fridge').one()
+        assert (fridge.x, fridge.y) == (3.40625, 4.5)
+        assert response.json['buckets'][0]['x'] == 2  # whole cells stay whole numbers
+        assert response.json['buckets'][1]['x'] == 3.40625
+        assert 'data-columns="80" data-rows="50"' in inventory_client.get('/rooms').data.decode()
+
+    @pytest.mark.parametrize('bad', [{'x': 2.5}, {'y': 0.25}])
+    def test_rooms_go_on_whole_cells(self, inventory_client, db, bad):
+        response = self.save(inventory_client, {'id': -1, **rect(**bad)})
+        assert response.status_code == 400
+        assert 'whole grid cells' in response.json['error']
+
     def test_room_defaults(self, inventory_client, db):
         self.save(inventory_client, {'id': -1, **rect(kind=None, sprite=PLANT, storage=True)})
         room = Bucket.query.one()
@@ -219,7 +234,7 @@ class TestSaveLayout:
                                      {'y': 45, 'height': 10}, {'parent_id': -9}, {'label': 'x' * 101},
                                      {'id': 'new'}, {'id': 99}, {'style': 'gold'},
                                      {'icon': 'food/001_carrot.png'}, {'icon': '../panel-wood.png'},
-                                     {'kind': 'shed'}, {'wall': 12}, {'floor': 28}, {'floor': -1}, {'wall': 'x'}])
+                                     {'kind': 'shed'}, {'x': float('nan')}, {'y': float('inf')}, {'wall': 12}, {'floor': 28}, {'floor': -1}, {'wall': 'x'}])
     def test_invalid_changes_nothing(self, inventory_client, kitchen, bad):
         response = self.save(inventory_client, {'id': -1, **rect(**bad)})
         assert response.status_code == 400

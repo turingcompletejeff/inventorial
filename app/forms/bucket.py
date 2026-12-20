@@ -1,5 +1,6 @@
+import math
 from flask_wtf import FlaskForm
-from wtforms import StringField, IntegerField, BooleanField
+from wtforms import StringField, IntegerField, FloatField, BooleanField
 from wtforms.validators import AnyOf, DataRequired, Length, NumberRange, Optional, Regexp, ValidationError
 from app.forms.listing import strip
 from app.utils.icons import icon_choices, CONTAINER_ICONS
@@ -27,8 +28,9 @@ class BucketForm(FlaskForm):
     storage = BooleanField('Holds things')
     wall = IntegerField('Wall', filters=[default(DEFAULT_WALL)], validators=[NumberRange(min=0, max=WALL_COUNT - 1)])
     floor = IntegerField('Floor', filters=[default(DEFAULT_FLOOR)], validators=[NumberRange(min=0, max=FLOOR_COUNT - 1)])
-    x = IntegerField('X', validators=[NumberRange(min=0, max=MAX_GRID_COLUMNS - 1)])
-    y = IntegerField('Y', validators=[NumberRange(min=0, max=MAX_GRID_ROWS - 1)])
+    # Furniture can stand between the grid's dots; everything else is on whole cells
+    x = FloatField('X', validators=[NumberRange(min=0, max=MAX_GRID_COLUMNS - 1)])
+    y = FloatField('Y', validators=[NumberRange(min=0, max=MAX_GRID_ROWS - 1)])
     width = IntegerField('Width', validators=[NumberRange(min=1, max=MAX_GRID_COLUMNS)])
     height = IntegerField('Height', validators=[NumberRange(min=1, max=MAX_GRID_ROWS)])
     parent_id = IntegerField('Inside', validators=[Optional()])
@@ -40,6 +42,12 @@ class BucketForm(FlaskForm):
     def validate_sprite(self, field):
         if self.kind.data == 'furniture' and field.data not in decor_choices():
             raise ValidationError('Pick a piece of furniture from the household_decor folder.')
+
+    def validate_x(self, field):
+        if field.data is not None and not (math.isfinite(field.data) and (self.kind.data == 'furniture' or field.data.is_integer())):
+            raise ValidationError('Rooms go on whole grid cells.')
+
+    validate_y = validate_x
 
     def validate_width(self, field):
         if self.x.data is not None and field.data is not None and self.x.data + field.data > MAX_GRID_COLUMNS:

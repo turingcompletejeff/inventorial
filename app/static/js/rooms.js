@@ -764,10 +764,15 @@ $(function() {
     };
   }
 
-  // The cells a piece being placed would cover, centered on the mouse
+  // A position in cells: to the nearest screen pixel, or with snapping on, to the nearest dot
+  function snap(value, free) {
+    return free ? Math.round(value * CELL) / CELL : Math.round(value);
+  }
+
+  // Where a piece being placed would go, centered on the mouse: anywhere, or on the dots with Shift held
   function placeRect(place) {
     const w = place.piece.width, h = place.piece.height;
-    return {x: Math.round(place.x - w / 2), y: Math.round(place.y - h / 2), width: w, height: h};
+    return {x: snap(place.x - w / 2, !place.snap), y: snap(place.y - h / 2, !place.snap), width: w, height: h};
   }
 
   function onHandle(point) {
@@ -802,7 +807,7 @@ $(function() {
     }
 
     if (placing) {
-      placeFurniture(placeRect({...placing, ...point}), e.shiftKey);
+      placeFurniture(placeRect({...placing, ...point, snap: e.shiftKey}), e.ctrlKey || e.metaKey);
       return;
     }
     const piece = furnitureAt(point, false);
@@ -838,6 +843,7 @@ $(function() {
     } else if (placing) {
       placing.x = point.x;
       placing.y = point.y;
+      placing.snap = e.shiftKey;
       canvas.style.cursor = "copy";
       render();
     } else if (onHandle(point) || onGridGrip(point)) {
@@ -865,9 +871,11 @@ $(function() {
     if (drag.type === "draw") {
       drag.end = corner(point);
     } else if (drag.type === "move") {
-      const b = drag.bucket;
-      drag.dx = clamp(Math.round(point.x - drag.start.x), -b.x, columns - b.x - b.width);
-      drag.dy = clamp(Math.round(point.y - drag.start.y), -b.y, rows - b.y - b.height);
+      // Rooms move by whole cells. Furniture moves freely, or onto the dots with Shift held.
+      const b = drag.bucket, free = b.kind === "furniture" && !e.shiftKey;
+      const x = snap(b.x + point.x - drag.start.x, free), y = snap(b.y + point.y - drag.start.y, free);
+      drag.dx = clamp(x, 0, columns - b.width) - b.x;
+      drag.dy = clamp(y, 0, rows - b.height) - b.y;
     } else if (drag.type === "grid") {
       setGrid(point.x, point.y);
       changed();
@@ -985,7 +993,7 @@ $(function() {
     canvas.focus({preventScroll: true});
   });
 
-  // A piece goes in the room it's clicked in. Shift-click places another of the same piece.
+  // A piece goes in the room it's clicked in. Ctrl-click places another of the same piece.
   function placeFurniture(rect, another) {
     const room = roomFor(rect);
     if (!room) {

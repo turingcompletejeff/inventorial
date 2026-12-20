@@ -29,7 +29,7 @@
 <div class="rooms-layout">
     <div class="panel rooms-grid">
         <p class="rooms-hint edit-only">Drag on an empty part of the grid to draw a room. Rooms that touch share a wall
-            with a doorway. Drag a room or a piece of furniture to move it, and a room's corner handle to resize it. Pick
+            with a doorway. Drag a room or a piece of furniture to move it (hold Shift to line furniture up with the dots), and a room's corner handle to resize it. Pick
             furniture on the right, then click in a room to put it there. Drag the grid's bottom right corner to resize
             it. Nothing is saved until you press Save.</p>
         <div class="rooms-scroll">
@@ -149,7 +149,7 @@
         {# Editing: furniture to put in the rooms #}
         <div class="edit-only decor-palette" id="decor-palette">
             <h2>Furniture</h2>
-            <p class="form__hint">Pick a piece, then click in a room to put it there. Shift-click puts down another. Esc stops.</p>
+            <p class="form__hint">Pick a piece, then click in a room to put it there. Hold Shift to line it up with the dots, and Ctrl-click to put down another. Esc stops.</p>
             {% for group, pieces in decor|groupby('group') %}
             <details {{ 'open' if loop.first }}>
                 <summary>{{ group|capitalize }}</summary>

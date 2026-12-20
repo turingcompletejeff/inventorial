@@ -17,6 +17,11 @@ MAX_GRID_COLUMNS = 200
 MAX_GRID_ROWS = 200
 
 
+def whole(number):
+    """2.0 -> 2, so whole cells stay whole numbers in the page"""
+    return int(number) if number is not None and float(number).is_integer() else number
+
+
 class Bucket(db.Model):
     """Somewhere items are kept: a room, a piece of furniture in it, or a container in that.
 
@@ -38,8 +43,9 @@ class Bucket(db.Model):
     # Rooms: the wall and floor, by their place in household_decor/walls_and_floors.png
     wall = db.Column(db.Integer, nullable=False, default=0, server_default='0')
     floor = db.Column(db.Integer, nullable=False, default=1, server_default='1')
-    x = db.Column(db.Integer, nullable=False)
-    y = db.Column(db.Integer, nullable=False)
+    # Rooms sit on whole cells. Furniture can stand anywhere, so x and y can have fractions of a cell.
+    x = db.Column(db.Float, nullable=False)
+    y = db.Column(db.Float, nullable=False)
     width = db.Column(db.Integer, nullable=False)
     height = db.Column(db.Integer, nullable=False)
     parent_id = db.Column(db.Integer, db.ForeignKey('buckets.id', ondelete='SET NULL'), nullable=True, index=True)
@@ -74,7 +80,7 @@ class Bucket(db.Model):
     def to_dict(self):
         return {'id': self.id, 'label': self.label, 'kind': self.kind, 'color': self.color, 'style': self.style,
                 'icon': self.icon, 'sprite': self.sprite, 'storage': self.storage, 'wall': self.wall, 'floor': self.floor,
-                'x': self.x, 'y': self.y, 'width': self.width, 'height': self.height, 'parent_id': self.parent_id}
+                'x': whole(self.x), 'y': whole(self.y), 'width': self.width, 'height': self.height, 'parent_id': self.parent_id}
 
     @property
     def holds_things(self):
