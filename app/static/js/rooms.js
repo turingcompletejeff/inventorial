@@ -194,9 +194,14 @@ $(function() {
     return point.x >= r.x && point.x < r.x + r.width && point.y >= r.y && point.y < r.y + r.height;
   }
 
-  // The room a rectangle fits in, if any
-  function roomFor(rect) {
-    return rooms().find(room => contains(room, rect)) || null;
+  // A piece dropped partly over a room's edge is pushed back inside the room its middle is in
+  function fitInRoom(rect) {
+    const room = roomAt({x: rect.x + rect.width / 2, y: rect.y + rect.height / 2});
+    if (!room || rect.width > room.width || rect.height > room.height) {
+      return null;
+    }
+    return {room: room, x: clamp(rect.x, room.x, room.x + room.width - rect.width),
+      y: clamp(rect.y, room.y, room.y + room.height - rect.height)};
   }
 
   function roomAt(point) {
@@ -478,9 +483,10 @@ $(function() {
 
     // A piece being placed follows the mouse, red where it can't go
     if (placing && placing.x !== undefined) {
-      const r = placeRect(placing);
+      const place = fitInRoom(placeRect(placing));
+      const r = place ? {...placeRect(placing), x: place.x, y: place.y} : placeRect(placing);
       drawSprite(ctx, placing.piece.sprite, r, 0.65);
-      ctx.strokeStyle = roomFor(r) ? "#1565c0" : "#c62828";
+      ctx.strokeStyle = place ? "#1565c0" : "#c62828";
       ctx.lineWidth = 2;
       ctx.strokeRect(r.x * CELL + 1, r.y * CELL + 1, r.width * CELL - 2, r.height * CELL - 2);
     }
@@ -930,14 +936,14 @@ $(function() {
         byId(id).y += place.y - b.y;
       });
     } else {
-      const room = roomFor(target);
-      if (!room) {
+      const place = fitInRoom(target);
+      if (!place) {
         addFlashMessage("warning", "Furniture has to stand inside a room.");
         return;
       }
-      b.x = target.x;
-      b.y = target.y;
-      b.parent_id = room.id;
+      b.x = place.x;
+      b.y = place.y;
+      b.parent_id = place.room.id;
     }
     changed();
   }
@@ -995,11 +1001,13 @@ $(function() {
 
   // A piece goes in the room it's clicked in. Ctrl-click places another of the same piece.
   function placeFurniture(rect, another) {
-    const room = roomFor(rect);
-    if (!room) {
+    const place = fitInRoom(rect);
+    if (!place) {
       addFlashMessage("warning", "Click inside a room to put the furniture there.");
       return;
     }
+    const room = place.room;
+    rect = {...rect, x: place.x, y: place.y};
     const piece = placing.piece;
     const label = piece.label.charAt(0).toUpperCase() + piece.label.slice(1);
     const bucket = {

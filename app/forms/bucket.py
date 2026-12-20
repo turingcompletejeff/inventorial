@@ -8,6 +8,16 @@ from app.utils.decor import decor_choices, WALL_COUNT, FLOOR_COUNT, DEFAULT_WALL
 from app.models.bucket import BUCKET_KINDS, BUCKET_STYLES, DEFAULT_BUCKET_STYLE, MAX_GRID_COLUMNS, MAX_GRID_ROWS
 
 
+class NumberField(FloatField):
+    """A float from data as well as formdata: FloatField leaves data as it's given, an int or a string"""
+    def process_data(self, value):
+        try:
+            self.data = None if value is None or isinstance(value, bool) else float(value)
+        except (ValueError, TypeError):
+            self.data = None
+            raise ValueError(self.gettext('Not a valid float value.'))
+
+
 def default(value):
     return lambda v: value if v is None else v
 
@@ -29,8 +39,8 @@ class BucketForm(FlaskForm):
     wall = IntegerField('Wall', filters=[default(DEFAULT_WALL)], validators=[NumberRange(min=0, max=WALL_COUNT - 1)])
     floor = IntegerField('Floor', filters=[default(DEFAULT_FLOOR)], validators=[NumberRange(min=0, max=FLOOR_COUNT - 1)])
     # Furniture can stand between the grid's dots; everything else is on whole cells
-    x = FloatField('X', validators=[NumberRange(min=0, max=MAX_GRID_COLUMNS - 1)])
-    y = FloatField('Y', validators=[NumberRange(min=0, max=MAX_GRID_ROWS - 1)])
+    x = NumberField('X', validators=[NumberRange(min=0, max=MAX_GRID_COLUMNS - 1)])
+    y = NumberField('Y', validators=[NumberRange(min=0, max=MAX_GRID_ROWS - 1)])
     width = IntegerField('Width', validators=[NumberRange(min=1, max=MAX_GRID_COLUMNS)])
     height = IntegerField('Height', validators=[NumberRange(min=1, max=MAX_GRID_ROWS)])
     parent_id = IntegerField('Inside', validators=[Optional()])

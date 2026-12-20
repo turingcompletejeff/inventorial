@@ -158,6 +158,13 @@ class TestSaveLayout:
         assert response.json['buckets'][1]['x'] == 3.40625
         assert 'data-columns="80" data-rows="50"' in inventory_client.get('/rooms').data.decode()
 
+    def test_whole_numbers(self, inventory_client, db):
+        """JSON sends whole numbers as ints, for rooms and for furniture on the dots"""
+        response = self.save(inventory_client, {'id': -1, **rect(x=2, y=3)}, {'id': -2, **furniture(x=4, y=5)},
+                             {'id': -3, **furniture(label='Desk', x=4.0, y=6.5)})
+        assert response.status_code == 200
+        assert [(b.x, b.y) for b in Bucket.query.order_by(Bucket.id)] == [(2, 3), (4, 5), (4, 6.5)]
+
     @pytest.mark.parametrize('bad', [{'x': 2.5}, {'y': 0.25}])
     def test_rooms_go_on_whole_cells(self, inventory_client, db, bad):
         response = self.save(inventory_client, {'id': -1, **rect(**bad)})
@@ -234,7 +241,8 @@ class TestSaveLayout:
                                      {'y': 45, 'height': 10}, {'parent_id': -9}, {'label': 'x' * 101},
                                      {'id': 'new'}, {'id': 99}, {'style': 'gold'},
                                      {'icon': 'food/001_carrot.png'}, {'icon': '../panel-wood.png'},
-                                     {'kind': 'shed'}, {'x': float('nan')}, {'y': float('inf')}, {'wall': 12}, {'floor': 28}, {'floor': -1}, {'wall': 'x'}])
+                                     {'kind': 'shed'}, {'x': float('nan')}, {'y': float('inf')},
+                                     {'x': 'left'}, {'y': [1]}, {'x': True}, {'wall': 12}, {'floor': 28}, {'floor': -1}, {'wall': 'x'}])
     def test_invalid_changes_nothing(self, inventory_client, kitchen, bad):
         response = self.save(inventory_client, {'id': -1, **rect(**bad)})
         assert response.status_code == 400
