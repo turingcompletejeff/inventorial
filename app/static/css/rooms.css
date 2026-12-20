@@ -283,3 +283,84 @@
 .item-window__details dd {
   margin: 0;
 }
+
+/* Room walls and floors: tiles from household_decor/walls_and_floors.png at their own size */
+.tile-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.tile-pick {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;  /* a border would show the tiles next to this one */
+  outline: 1px solid var(--border-muted);
+  background-image: url("../img/inventory-UI/household_decor/walls_and_floors.png");
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
+.tile-pick.selected {
+  outline: 3px solid var(--info);
+  outline-offset: 1px;
+}
+
+.holds-things {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: bold;
+}
+
+.form__hint {
+  margin: 4px 0 8px;
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+
+/* Furniture to place while editing */
+.decor-palette {
+  margin-top: 16px;
+}
+
+.decor-palette details {
+  margin-bottom: 6px;
+}
+
+.decor-palette summary {
+  cursor: pointer;
+  font-weight: bold;
+  padding: 4px 0;
+}
+
+.decor-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 4px;
+}
+
+.decor-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  padding: 3px;
+  background: var(--bg, #fff);
+  border: 2px solid var(--border-muted);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.decor-pick img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.decor-pick.selected {
+  border-color: var(--info);
+  background: rgba(21, 101, 192, 0.12);
+}

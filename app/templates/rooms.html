@@ -21,7 +21,6 @@
             &times;
             <input type="number" class="form__field" id="grid-rows" min="5" max="{{ max_rows }}" aria-label="Grid height">
         </label>
-        <button type="button" class="clicky-secondary edit-only" id="draw-mode" aria-pressed="false">Draw inside</button>
         <button type="button" class="clicky-secondary edit-only" id="cancel-rooms">Cancel</button>
         <button type="button" class="clicky-success edit-only" id="save-rooms">Save</button>
     </div>
@@ -29,10 +28,10 @@
 
 <div class="rooms-layout">
     <div class="panel rooms-grid">
-        <p class="rooms-hint edit-only">Drag on an empty part of the grid to draw a room. Drag a rectangle to move it, and the
-            corner handle to resize it. To draw a space inside one, hold Shift or turn on Draw inside. Drag
-            the grid's bottom right corner to resize it. Nothing is saved
-            until you press Save.</p>
+        <p class="rooms-hint edit-only">Drag on an empty part of the grid to draw a room. Rooms that touch share a wall
+            with a doorway. Drag a room or a piece of furniture to move it, and a room's corner handle to resize it. Pick
+            furniture on the right, then click in a room to put it there. Drag the grid's bottom right corner to resize
+            it. Nothing is saved until you press Save.</p>
         <div class="rooms-scroll">
             <canvas id="rooms-canvas" tabindex="0"
                     data-editing="{{ editing|tojson }}"
@@ -41,6 +40,7 @@
                     data-grid-saved="{{ (current_user.rooms_columns is not none)|tojson }}" data-selected="{{ selected or '' }}"
                     data-default-icon="{{ default_container_icon }}"
                     data-art-url="{{ url_for('static', filename='img/inventory-UI/') }}"
+                    data-cell="{{ cell_px }}" data-decor-scale="{{ decor_scale }}"
                     data-layout-url="{{ url_for('bucket.save_layout') }}"
                     data-listing-url="{{ url_for('listing.list_listings') }}"
                     data-new-listing-url="{{ url_for('listing.new_listing') }}"></canvas>
@@ -48,7 +48,7 @@
     </div>
 
     <aside class="panel rooms-panel">
-        <p class="empty-state" id="edit-hint" hidden>Click a rectangle to change its label or color, or press Delete to remove it.</p>
+        <p class="empty-state" id="edit-hint" hidden>Click a room or a piece of furniture to change it, or press Delete to remove it.</p>
 
         <div id="rooms-overview">
             <h2>Not in a room</h2>
@@ -71,8 +71,30 @@
                 </div>
             </div>
 
-            <div class="form__group edit-only">
-                <span class="form__label">Style</span>
+            <div class="form__group edit-only" id="room-fields" hidden>
+                <span class="form__label">Wall</span>
+                <div class="tile-picks">
+                    {% for wall in range(wall_count) %}
+                    <button type="button" class="tile-pick" data-wall="{{ wall }}" title="Wall {{ wall + 1 }}" aria-pressed="false"
+                            style="background-position: -{{ 1 + 33 * wall }}px -34px"></button>
+                    {% endfor %}
+                </div>
+                <span class="form__label">Floor</span>
+                <div class="tile-picks">
+                    {% for floor in range(floor_count) %}
+                    <button type="button" class="tile-pick" data-floor="{{ floor }}" title="Floor {{ floor + 1 }}" aria-pressed="false"
+                            style="background-position: -{{ 1 + 33 * (floor % 12) }}px -{{ 1 + 33 * (4 + floor // 12) }}px"></button>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="form__group edit-only" id="furniture-fields" hidden>
+                <label class="holds-things"><input type="checkbox" id="bucket-storage"> Holds things</label>
+                <p class="form__hint">Furniture that holds things opens like a chest when it's clicked. Without, it's only for looks.</p>
+            </div>
+
+            <div class="form__group edit-only" id="style-group">
+                <span class="form__label">Window style</span>
                 <div class="style-picks">
                     {% for style in ['stone', 'iron', 'wood'] %}
                     <button type="button" class="style-pick" data-style="{{ style }}" title="{{ style|capitalize }}" aria-pressed="false">
@@ -93,10 +115,20 @@
                 </div>
             </div>
 
-            <h3>Inside</h3>
-            <ul class="bucket-list" id="bucket-children"></ul>
+            <div class="form__group edit-only" id="container-parent-group" hidden>
+                <label class="form__label" for="container-parent">Inside</label>
+                <select class="form__field" id="container-parent"></select>
+            </div>
 
-            <div class="view-only">
+            <div id="inside-group">
+                <h3>Inside</h3>
+                <ul class="bucket-list" id="bucket-children"></ul>
+                <div class="form-actions edit-only">
+                    <button type="button" class="clicky-secondary btn-small" id="add-container">Add a container inside</button>
+                </div>
+            </div>
+
+            <div class="view-only" id="items-group">
                 <h3>Items here</h3>
                 <ul class="bucket-list" id="bucket-items"></ul>
                 <div class="add-item">
@@ -112,6 +144,24 @@
             <div class="form-actions edit-only">
                 <button type="button" class="clicky-danger btn-small" id="delete-bucket">Delete</button>
             </div>
+        </div>
+
+        {# Editing: furniture to put in the rooms #}
+        <div class="edit-only decor-palette" id="decor-palette">
+            <h2>Furniture</h2>
+            <p class="form__hint">Pick a piece, then click in a room to put it there. Shift-click puts down another. Esc stops.</p>
+            {% for group, pieces in decor|groupby('group') %}
+            <details {{ 'open' if loop.first }}>
+                <summary>{{ group|capitalize }}</summary>
+                <div class="decor-picks">
+                    {% for piece in pieces %}
+                    <button type="button" class="decor-pick" data-sprite="{{ piece.sprite }}" title="{{ piece.label|capitalize }}{{ ' (holds things)' if piece.storage }}" aria-pressed="false">
+                        <img src="{{ url_for('static', filename='img/inventory-UI/household_decor/' ~ piece.sprite) }}" alt="{{ piece.label|capitalize }}" loading="lazy">
+                    </button>
+                    {% endfor %}
+                </div>
+            </details>
+            {% endfor %}
         </div>
     </aside>
 
@@ -140,6 +190,7 @@
 </div>
 
 <script id="rooms-data" type="application/json">{{ data|tojson }}</script>
+<script id="decor-data" type="application/json">{{ decor|tojson }}</script>
 {% endblock %}
 
 {% block endjs %}

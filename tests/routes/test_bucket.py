@@ -19,12 +19,27 @@ def kitchen(db):
     return room
 
 
+CABINET = 'kitchen_dining/06_drawer_base_cabinet.png'
+FRIDGE = 'kitchen_dining/01_refrigerator_top_freezer.png'
+PLANT = 'electronics/18_potted_monstera.png'
+
+
 @pytest.fixture
 def cabinet(db, kitchen):
-    space = Bucket(label='Cabinet', x=4, y=5, width=6, height=6, parent=kitchen)
-    db.session.add(space)
+    piece = Bucket(label='Cabinet', kind='furniture', sprite=CABINET, storage=True, x=4, y=5, width=1, height=1,
+                   parent=kitchen)
+    db.session.add(piece)
     db.session.commit()
-    return space
+    return piece
+
+
+def furniture(**overrides):
+    return rect(**{'label': 'Fridge', 'kind': 'furniture', 'sprite': FRIDGE, 'storage': True, 'width': 2, 'height': 2,
+                   'parent_id': -1, **overrides})
+
+
+def container(**overrides):
+    return rect(**{'label': 'Bag', 'kind': 'container', 'x': 0, 'y': 0, 'width': 1, 'height': 1, **overrides})
 
 
 class TestAccess:
@@ -59,6 +74,12 @@ class TestRoomsPage:
                                   'bucket_id': cabinet.id, 'icon': None, 'condition': None, 'cost': None,
                                   'price': None, 'photo': None}]
         assert f'data-selected="{cabinet.id}"' in page
+        decor = json.loads(page.split('<script id="decor-data" type="application/json">')[1].split('</script>')[0])
+        assert {'sprite': FRIDGE, 'label': 'refrigerator top freezer', 'group': 'kitchen dining', 'width': 2,
+                'height': 2, 'storage': True} in decor
+        assert {'sprite': PLANT, 'label': 'potted monstera', 'group': 'electronics', 'width': 1, 'height': 1,
+                'storage': False} in decor
+        assert all('walls_and_floors' not in piece['sprite'] for piece in decor)
         assert 'href="/rooms"' in page
 
     def test_default_grid_grows_to_fit_the_rooms(self, inventory_client, db):
@@ -113,38 +134,79 @@ class TestSaveLayout:
         assert 'Make the grid bigger' in response.json['error']
 
     def test_create_nested(self, inventory_client, db):
-        response = self.save(inventory_client, {'id': -1, **rect()},
-                             {'id': -2, **rect(label='Fridge', width=4, height=4, parent_id=-1)})
+        response = self.save(inventory_client, {'id': -1, **rect(wall=3, floor=20)},
+                             {'id': -2, **furniture(width=9, height=9)},
+                             {'id': -3, **container(parent_id=-2, x=5, y=5, width=3, height=3)},
+                             {'id': -4, **container(label='Small bag', parent_id=-3)})
         assert response.status_code == 200
-        kitchen, fridge = Bucket.query.order_by(Bucket.id).all()
-        assert (kitchen.label, kitchen.color, kitchen.x, kitchen.parent) == ('Kitchen', '#a5d6a7', 2, None)
-        assert fridge.parent == kitchen
-        assert response.json['buckets'] == [kitchen.to_dict(), fridge.to_dict()]
+        kitchen, fridge, bag, small_bag = Bucket.query.order_by(Bucket.id).all()
+        assert (kitchen.label, kitchen.color, kitchen.x, kitchen.parent, kitchen.wall, kitchen.floor) == (
+            'Kitchen', '#a5d6a7', 2, None, 3, 20)
+        assert (fridge.kind, fridge.sprite, fridge.storage, fridge.parent) == ('furniture', FRIDGE, True, kitchen)
+        assert (fridge.width, fridge.height) == (2, 2)  # as big as its picture
+        assert (bag.kind, bag.parent, bag.x, bag.y, bag.width, bag.height) == ('container', fridge, 0, 0, 1, 1)
+        assert small_bag.parent == bag
+        assert small_bag.path == 'Kitchen > Fridge > Bag > Small bag'
+        assert response.json['buckets'] == [b.to_dict() for b in (kitchen, fridge, bag, small_bag)]
+
+    def test_room_defaults(self, inventory_client, db):
+        self.save(inventory_client, {'id': -1, **rect(kind=None, sprite=PLANT, storage=True)})
+        room = Bucket.query.one()
+        assert (room.kind, room.wall, room.floor, room.sprite, room.storage) == ('room', 0, 1, None, False)
+
+    def test_decoration(self, inventory_client, db):
+        self.save(inventory_client, {'id': -1, **rect()}, {'id': -2, **furniture(label='Plant', sprite=PLANT, storage=False)})
+        plant = Bucket.query.filter_by(label='Plant').one()
+        assert (plant.kind, plant.storage, plant.holds_things) == ('furniture', False, False)
+
+    @pytest.mark.parametrize('entries', [
+        [furniture(parent_id=None)],  # furniture outside a room
+        [rect(), furniture(label='Desk'), furniture(parent_id=-2)],  # furniture on furniture
+        [rect(), container(parent_id=-1)],  # a container right in a room
+        [container(parent_id=None)],
+        [rect(), furniture(), rect(label='Attic', parent_id=-2)],  # a room inside something
+        [rect(), furniture(storage=False), container(parent_id=-2)],  # a bag in a plant
+        [rect(), furniture(sprite='walls_and_floors.png')],
+        [rect(), furniture(sprite='../panel-wood.png')],
+        [rect(), furniture(sprite=None)],
+    ])
+    def test_invalid_places(self, inventory_client, db, entries):
+        """Each entry's id is -1, -2, -3 in order"""
+        response = self.save(inventory_client, *[{'id': -n, **entry} for n, entry in enumerate(entries, 1)])
+        assert response.status_code == 400
+        assert Bucket.query.count() == 0
 
     def test_style(self, inventory_client, db):
         self.save(inventory_client, {'id': -1, **rect(style='wood')}, {'id': -2, **rect(label='Shed', x=20)})
         assert [b.style for b in Bucket.query.order_by(Bucket.id)] == ['wood', 'stone']
 
     def test_container_icon(self, inventory_client, db):
-        self.save(inventory_client, {'id': -1, **rect()},
-                  {'id': -2, **rect(label='Fridge', width=4, height=4, parent_id=-1, icon='backpack.png')})
-        assert Bucket.query.filter_by(label='Fridge').one().icon == 'backpack.png'
+        self.save(inventory_client, {'id': -1, **rect()}, {'id': -2, **furniture()},
+                  {'id': -3, **container(parent_id=-2, icon='backpack.png')})
+        assert Bucket.query.filter_by(label='Bag').one().icon == 'backpack.png'
         page = inventory_client.get('/rooms').data.decode()
         assert 'data-icon="chest_closed.png"' in page  # the containers folder is offered
 
-    def test_update_and_move_out(self, inventory_client, kitchen, cabinet):
-        moved = {**cabinet.to_dict(), 'label': 'Pantry', 'x': 40, 'y': 30, 'parent_id': None}
-        self.save(inventory_client, kitchen, moved)
-        assert (cabinet.label, cabinet.x, cabinet.y, cabinet.parent) == ('Pantry', 40, 30, None)
+    def test_update_and_move_to_another_room(self, inventory_client, db, kitchen, cabinet):
+        moved = {**cabinet.to_dict(), 'label': 'Pantry', 'x': 40, 'y': 30, 'parent_id': -1}
+        self.save(inventory_client, kitchen, {'id': -1, **rect(label='Garage', x=40, y=30)}, moved)
+        assert (cabinet.label, cabinet.x, cabinet.y, cabinet.parent.label) == ('Pantry', 40, 30, 'Garage')
 
     def test_left_out_is_deleted_and_whats_inside_moves_up(self, inventory_client, db, kitchen, cabinet):
-        shelf = Bucket(label='Shelf', x=4, y=5, width=2, height=2, parent=cabinet)
-        db.session.add_all([shelf, Listing(title='Toaster', bucket=cabinet), Listing(title='Cup', bucket=shelf)])
+        bag = Bucket(label='Bag', kind='container', x=0, y=0, width=1, height=1, parent=cabinet)
+        pouch = Bucket(label='Pouch', kind='container', x=0, y=0, width=1, height=1, parent=bag)
+        db.session.add_all([bag, pouch, Listing(title='Toaster', bucket=cabinet), Listing(title='Cup', bucket=bag),
+                            Listing(title='Coin', bucket=pouch)])
         db.session.commit()
-        self.save(inventory_client, kitchen, {**shelf.to_dict(), 'parent_id': kitchen.id})
-        assert [b.label for b in Bucket.query.order_by(Bucket.id)] == ['Kitchen', 'Shelf']
-        assert shelf.parent == kitchen
-        assert {i.title: i.bucket for i in Listing.query} == {'Toaster': kitchen, 'Cup': shelf}
+        self.save(inventory_client, kitchen, cabinet)
+        assert [b.label for b in Bucket.query.order_by(Bucket.id)] == ['Kitchen', 'Cabinet']
+        assert {i.title: i.bucket for i in Listing.query} == {'Toaster': cabinet, 'Cup': cabinet, 'Coin': cabinet}
+
+    def test_items_leave_furniture_that_stops_holding_things(self, inventory_client, db, kitchen, cabinet):
+        db.session.add(Listing(title='Toaster', bucket=cabinet))
+        db.session.commit()
+        self.save(inventory_client, kitchen, {**cabinet.to_dict(), 'storage': False})
+        assert Listing.query.one().bucket == kitchen
 
     def test_deleting_everything_takes_items_out(self, inventory_client, db, kitchen, cabinet):
         db.session.add(Listing(title='Toaster', bucket=cabinet))
@@ -156,7 +218,8 @@ class TestSaveLayout:
                                      {'width': 0}, {'height': 'tall'}, {'x': 75, 'width': 10},
                                      {'y': 45, 'height': 10}, {'parent_id': -9}, {'label': 'x' * 101},
                                      {'id': 'new'}, {'id': 99}, {'style': 'gold'},
-                                     {'icon': 'food/001_carrot.png'}, {'icon': '../panel-wood.png'}])
+                                     {'icon': 'food/001_carrot.png'}, {'icon': '../panel-wood.png'},
+                                     {'kind': 'shed'}, {'wall': 12}, {'floor': 28}, {'floor': -1}, {'wall': 'x'}])
     def test_invalid_changes_nothing(self, inventory_client, kitchen, bad):
         response = self.save(inventory_client, {'id': -1, **rect(**bad)})
         assert response.status_code == 400
@@ -164,7 +227,7 @@ class TestSaveLayout:
         assert Bucket.query.all() == [kitchen]
 
     def test_cannot_go_inside_itself(self, inventory_client, kitchen, cabinet):
-        response = self.save(inventory_client, {**kitchen.to_dict(), 'parent_id': cabinet.id}, cabinet)
+        response = self.save(inventory_client, {**kitchen.to_dict(), 'kind': 'container', 'parent_id': cabinet.id}, cabinet)
         assert response.status_code == 400
         assert kitchen.parent is None
 
@@ -191,6 +254,16 @@ class TestMoveListing:
         assert {k: item[k] for k in ('icon', 'condition', 'cost', 'price', 'quantity', 'photo')} == {
             'icon': 'food/001_carrot.png', 'condition': 'Good', 'cost': '12.00', 'price': '20.50', 'quantity': 2,
             'photo': None}
+
+    def test_decorations_hold_nothing(self, inventory_client, db, kitchen):
+        plant = Bucket(label='Plant', kind='furniture', sprite=PLANT, x=2, y=3, width=1, height=1, parent=kitchen)
+        db.session.add_all([plant, Listing(title='Toaster')])
+        db.session.commit()
+        response = inventory_client.post('/listings/1/bucket', data={'bucket_id': plant.id})
+        assert response.status_code == 400
+        assert 'only for looks' in response.json['error']
+        assert Listing.query.one().bucket_id is None
+        assert Bucket.choices() == [(kitchen.id, 'Kitchen')]
 
     @pytest.mark.parametrize('bucket_id', ['9', 'abc'])
     def test_unknown_bucket(self, inventory_client, db, bucket_id):

@@ -5,13 +5,22 @@ from app import db
 from app.forms import BucketForm
 from app.models import (Bucket, Listing, DEFAULT_GRID_COLUMNS, DEFAULT_GRID_ROWS, MAX_GRID_COLUMNS,
                         MAX_GRID_ROWS)
-from app.utils import require_role, icon_choices, icon_label, CONTAINER_ICONS, DEFAULT_CONTAINER_ICON
+from app.utils import (require_role, icon_choices, icon_label, CONTAINER_ICONS, DEFAULT_CONTAINER_ICON, decor_catalog,
+                       decor_size, WALL_COUNT, FLOOR_COUNT)
+from app.utils.decor import CELL_PX, DECOR_SCALE
 
-# Rooms: rectangles on a grid that items are kept in. The column on listings is bucket_id.
+# Rooms: rooms on a grid, with furniture in them, that items are kept in. The column on listings is bucket_id.
 bucket_bp = Blueprint('bucket', __name__)
 
 MAX_BUCKETS = 500
-BUCKET_FIELDS = ('label', 'color', 'style', 'icon', 'x', 'y', 'width', 'height', 'parent_id')
+BUCKET_FIELDS = ('label', 'kind', 'color', 'style', 'icon', 'sprite', 'storage', 'wall', 'floor', 'x', 'y', 'width', 'height',
+                 'parent_id')
+TEXT_FIELDS = ('label', 'kind', 'color', 'style', 'icon', 'sprite')
+# What each kind of bucket can be inside: rooms are inside nothing, furniture stands in a room, and a
+# container is inside furniture that holds things, or inside another container
+PARENT_KINDS = {'room': (None,), 'furniture': ('room',), 'container': ('furniture', 'container')}
+PLACES = {'room': 'a room cannot be inside anything.', 'furniture': 'furniture must stand in a room.',
+          'container': 'a container must be inside furniture or another container.'}
 
 def rooms_data():
     """Everything rooms.js draws: every bucket, and every item that isn't archived"""
@@ -58,6 +67,11 @@ def rooms():
                          max_rows=MAX_GRID_ROWS,
                          container_icons=[(icon, icon_label(icon)) for icon in icon_choices(CONTAINER_ICONS)],
                          default_container_icon=DEFAULT_CONTAINER_ICON,
+                         decor=decor_catalog(),
+                         cell_px=CELL_PX,
+                         decor_scale=DECOR_SCALE,
+                         wall_count=WALL_COUNT,
+                         floor_count=FLOOR_COUNT,
                          current_page='rooms')
 
 @bucket_bp.route('/rooms/layout', methods=['POST'])
@@ -69,7 +83,8 @@ def save_layout():
     The JSON body is {'columns': ..., 'rows': ..., 'buckets': [...]}: the user's grid size, which is saved
     for them, and every bucket, each with an id and BUCKET_FIELDS. New buckets have negative ids,
     which parent_id can point to. Buckets left out are deleted, and their items move up to the nearest
-    bucket that is kept, or out of every room.
+    bucket that is kept, or out of every room. Furniture is as big as its picture, and containers have
+    no place on the grid. Items in furniture that no longer holds things move to its room.
     """
     body = request.get_json(silent=True)
     body = body if isinstance(body, dict) else {}
@@ -85,13 +100,20 @@ def save_layout():
         if not isinstance(entry, dict) or type(entry.get('id')) is not int:
             return layout_error('The layout could not be read. Please reload the page.')
         values = {name: entry.get(name) for name in BUCKET_FIELDS}
-        for name in ('label', 'color', 'style', 'icon'):
+        for name in TEXT_FIELDS:
             values[name] = None if values[name] is None else str(values[name])
+        values['storage'] = values['storage'] is True
         form = BucketForm(formdata=None, data=values, meta={'csrf': False})
         if not form.validate():
             return layout_error(f"{values['label'] or 'A bucket'}: {form.first_error()}")
         if entry['id'] in forms:
             return layout_error('The layout could not be read. Please reload the page.')
+        if form.kind.data == 'furniture':
+            form.width.data, form.height.data = decor_size(form.sprite.data)
+        else:
+            form.sprite.data, form.storage.data = None, False
+        if form.kind.data == 'container':
+            form.x.data, form.y.data, form.width.data, form.height.data = 0, 0, 1, 1
         if form.x.data + form.width.data > columns or form.y.data + form.height.data > rows:
             return layout_error(f'{form.label.data} does not fit on the grid. Make the grid bigger.')
         forms[entry['id']] = form
@@ -110,6 +132,13 @@ def save_layout():
                 return layout_error('A bucket cannot go inside itself.')
             seen.add(parent)
             parent = parents[parent]
+    for id, form in forms.items():
+        parent, kind = forms.get(parents[id]), form.kind.data
+        parent_kind = parent.kind.data if parent else None
+        if parent_kind not in PARENT_KINDS[kind]:
+            return layout_error(f'{form.label.data}: {PLACES[kind]}')
+        if kind == 'container' and parent_kind == 'furniture' and not parent.storage.data:
+            return layout_error(f'{form.label.data}: {parent.label.data} is only for looks and does not hold things.')
 
     try:
         deleted = [b for id, b in existing.items() if id not in forms]
@@ -121,12 +150,15 @@ def save_layout():
         kept = {}
         for id, form in forms.items():
             bucket = existing.get(id) or Bucket()
-            for name in ('label', 'color', 'style', 'icon', 'x', 'y', 'width', 'height'):
-                setattr(bucket, name, form[name].data)
+            for name in BUCKET_FIELDS[:-1]:
+                setattr(bucket, name, (form[name].data or None) if name in ('icon', 'sprite') else form[name].data)
             db.session.add(bucket)
             kept[id] = bucket
         for id, bucket in kept.items():
             bucket.parent = kept.get(parents[id])
+            if bucket.kind == 'furniture' and not bucket.storage:
+                for listing in list(bucket.listings):
+                    listing.bucket = bucket.parent
 
         for bucket in deleted:
             db.session.delete(bucket)
@@ -154,6 +186,8 @@ def move_listing(listing_id):
         bucket = db.session.get(Bucket, int(bucket_id)) if bucket_id.isdigit() else None
         if not bucket:
             return jsonify({'success': False, 'error': 'Bucket not found'}), 404
+        if not bucket.holds_things:
+            return jsonify({'success': False, 'error': f'{bucket.label} is only for looks. Pick something that holds things.'}), 400
 
     listing.bucket = bucket
     db.session.commit()

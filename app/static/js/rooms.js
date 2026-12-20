@@ -1,13 +1,14 @@
-// Rooms: rectangles on a dot grid that items are kept in. Rectangles nest by position:
-// one drawn or dropped fully inside another goes inside it, and moves with it.
-// Viewing, rooms can be clicked and items put in them. Editing changes the rooms' layout and
-// properties, and nothing is saved until Save.
+// Rooms: a little house on a grid. Rooms have walls and a floor, and rooms that touch share a wall
+// with a doorway in it. Furniture stands in the rooms: some of it holds things (a fridge, a dresser) and
+// opens like a chest when clicked, and some is only for looks (a plant). What a piece holds can be
+// items or containers (a bag), and containers can hold more containers.
+// Viewing, furniture and items can be clicked and items put away. Editing changes the rooms and the
+// furniture, and nothing is saved until Save.
 $(function() {
-  const CELL = 20;  // pixels per grid cell
   const PALETTE = ["#a5d6a7", "#fff59d", "#f8bbd0", "#90caf9", "#ffcc80", "#ce93d8", "#bcaaa4"];
 
-  // Pixel art for each bucket style, in static/img/inventory-UI: a panel for the bucket and a slot
-  // for each item, like a game inventory. The art is drawn at whole pixels without smoothing.
+  // Pixel art for the inventory windows, in static/img/inventory-UI: a panel, and a slot for each
+  // thing in it, like a game inventory. The art is drawn at whole pixels without smoothing.
   const STYLES = {
     stone: {panel: "panel-stone.png", slot: "slot-stone.png", text: "#f4f4ee", shadow: "#202020"},
     iron: {panel: "panel-iron.png", slot: "slot-stone.png", text: "#f4f4ee", shadow: "#202020"},
@@ -16,33 +17,41 @@ $(function() {
   const EDGE = 8;  // art pixels at each side of a panel that keep their shape; the rest stretches
   const SLOT = 20;  // slot art is 20 x 20 art pixels
   const ICON = 32;  // container and item icons are 32 x 32
-  const DEFAULT_ICON = $("#rooms-canvas").data("default-icon");
-  const art = {};  // images by path under static/img/inventory-UI: null while loading
+  const SACK = "backpack.png";  // shows the items lying loose in a room
+  const TILES = "household_decor/walls_and_floors.png";  // 32 x 32 tiles, 1 pixel apart
+  const DECOR = "household_decor/";
+  const DECOR_PADDING = 8;  // empty art pixels around each furniture picture
+  const BORDER = "#3a2414";  // the outside of the walls
 
   const $canvas = $("#rooms-canvas");
   const canvas = $canvas[0];
   const ctx = canvas.getContext("2d");
+  const CELL = $canvas.data("cell");  // pixels for each grid cell, and for each wall or floor tile
+  const DECOR_SCALE = $canvas.data("decor-scale");  // pixels for each pixel of furniture art
+  const DEFAULT_ICON = $canvas.data("default-icon");
   const maxColumns = $canvas.data("max-columns");
   const maxRows = $canvas.data("max-rows");
   let columns = $canvas.data("columns");  // the grid size, saved for each user
   let rows = $canvas.data("rows");
   const layoutUrl = $canvas.data("layout-url");
   const listingUrl = $canvas.data("listing-url");
+  const artUrl = $canvas.data("art-url");
 
   let data = JSON.parse($("#rooms-data").text());
+  const catalog = JSON.parse($("#decor-data").text());  // the furniture that can be placed
   let selectedId = $canvas.data("selected") || null;
   let editing = $canvas.data("editing") === true;
-  let drawInside = false;
-  let drag = null;  // {type: "draw" | "move" | "resize", ...}
+  let drag = null;  // {type: "draw" | "move" | "resize" | "grid", ...}
+  let placing = null;  // the catalog piece picked to place, and where the mouse is: {piece, x, y}
 
   const ratio = window.devicePixelRatio || 1;
   const GRIP = 12;  // room in pixels past the grid for the grid's resize grip
 
-  // Viewing, rooms are drawn at 2 screen pixels per art pixel, rounded to whole device pixels
+  // The inventory windows are drawn at 2 screen pixels per art pixel, rounded to whole device pixels
   const VIEW_PX = Math.max(1, Math.round(2 * ratio)) / ratio;
 
   // Pictures load the first time they're drawn, and everything is drawn again once one arrives
-  const artUrl = $canvas.data("art-url");
+  const art = {};  // images by path under static/img/inventory-UI: null while loading
   function image(path) {
     if (!(path in art)) {
       art[path] = null;
@@ -50,6 +59,9 @@ $(function() {
       img.onload = () => {
         art[path] = img;
         render();
+        if (openId) {
+          drawContainerWindow();
+        }
       };
       img.src = artUrl + path;
     }
@@ -64,8 +76,8 @@ $(function() {
       width = columns * CELL + GRIP;
       height = rows * CELL + GRIP;
     } else {
-      width = (Math.max(0, ...data.buckets.map(b => b.x + b.width)) + 1) * CELL;
-      height = (Math.max(0, ...data.buckets.map(b => b.y + b.height)) + 1) * CELL;
+      width = (Math.max(0, ...rooms().map(b => b.x + b.width)) + 1) * CELL;
+      height = (Math.max(0, ...rooms().map(b => b.y + b.height)) + 1) * CELL;
     }
     sizeCanvasTo(canvas, width, height);
   }
@@ -83,8 +95,8 @@ $(function() {
   // The grid can't shrink past the rooms on it
   function minGrid() {
     return {
-      columns: Math.max(5, ...data.buckets.map(b => b.x + b.width)),
-      rows: Math.max(5, ...data.buckets.map(b => b.y + b.height)),
+      columns: Math.max(5, ...rooms().map(b => b.x + b.width)),
+      rows: Math.max(5, ...rooms().map(b => b.y + b.height)),
     };
   }
 
@@ -101,10 +113,22 @@ $(function() {
     return (xhr.responseJSON && xhr.responseJSON.error) || "Something went wrong. Please try again.";
   }
 
-  // ---------- Buckets ----------
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  // ---------- Buckets: rooms, furniture and containers ----------
 
   function byId(id) {
     return data.buckets.find(b => b.id === id);
+  }
+
+  function rooms() {
+    return data.buckets.filter(b => b.kind === "room");
+  }
+
+  function furniture() {
+    return data.buckets.filter(b => b.kind === "furniture");
   }
 
   function childrenOf(id) {
@@ -115,20 +139,17 @@ $(function() {
     return childrenOf(id).flatMap(child => [child.id, ...descendantIds(child.id)]);
   }
 
-  function depth(bucket) {
-    let count = 0;
-    for (let b = byId(bucket.parent_id); b && count < 50; b = byId(b.parent_id)) {
-      count++;
-    }
-    return count;
-  }
-
   function path(bucket) {
     const labels = [];
     for (let b = bucket; b && labels.length < 50; b = byId(b.parent_id)) {
       labels.unshift(b.label);
     }
     return labels.join(" > ");
+  }
+
+  // Rooms, containers and furniture that holds things can have items. Decorations can't.
+  function holdsThings(bucket) {
+    return bucket.kind !== "furniture" || bucket.storage;
   }
 
   function itemsIn(id) {
@@ -143,7 +164,11 @@ $(function() {
     return count === 1 ? "1 item" : count + " items";
   }
 
-  // Where a bucket is drawn, counting a move or resize that's under way
+  function pieceFor(sprite) {
+    return catalog.find(piece => piece.sprite === sprite);
+  }
+
+  // Where a room or piece of furniture is drawn, in cells, counting a move or resize that's under way
   function rectOf(bucket) {
     const rect = {x: bucket.x, y: bucket.y, width: bucket.width, height: bucket.height};
     if (drag && drag.type === "move" && drag.ids.includes(bucket.id)) {
@@ -161,39 +186,216 @@ $(function() {
       inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
   }
 
-  // The smallest bucket that a rectangle fits inside, leaving out the ids given
-  function containerFor(rect, skipIds) {
-    let best = null;
-    data.buckets.forEach(b => {
-      if (!skipIds.includes(b.id) && contains(b, rect) && (!best || b.width * b.height < best.width * best.height)) {
-        best = b;
-      }
-    });
-    return best;
+  function overlaps(a, b) {
+    return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   }
 
-  // The innermost bucket under a point
-  function bucketAt(point) {
+  function inside(point, r) {
+    return point.x >= r.x && point.x < r.x + r.width && point.y >= r.y && point.y < r.y + r.height;
+  }
+
+  // The room a rectangle fits in, if any
+  function roomFor(rect) {
+    return rooms().find(room => contains(room, rect)) || null;
+  }
+
+  function roomAt(point) {
+    return rooms().find(room => inside(point, rectOf(room))) || null;
+  }
+
+  // The front-most piece of furniture under a point, in cells
+  function furnitureAt(point, onlyStorage) {
+    const found = drawOrder(furniture()).filter(b => (!onlyStorage || b.storage) && inside(point, rectOf(b)));
+    return found.length ? found[found.length - 1] : null;
+  }
+
+  // Further back first, so pieces in front are drawn over the ones behind
+  function drawOrder(pieces) {
+    return pieces.slice().sort((a, b) => (rectOf(a).y + rectOf(a).height) - (rectOf(b).y + rectOf(b).height) || a.id - b.id);
+  }
+
+  // Rooms can touch but not overlap. A room dropped over others clicks to the nearest place beside
+  // them, or null when there is none.
+  function settle(rect, skipId) {
+    const others = rooms().filter(room => room.id !== skipId);
+    const free = r => r.x >= 0 && r.y >= 0 && r.x + r.width <= columns && r.y + r.height <= rows &&
+      !others.some(room => overlaps(room, r));
+    if (free(rect)) {
+      return rect;
+    }
     let best = null;
-    data.buckets.forEach(b => {
-      const r = rectOf(b);
-      const inside = point.x >= r.x && point.x <= r.x + r.width && point.y >= r.y && point.y <= r.y + r.height;
-      if (inside && (!best || depth(b) >= depth(best))) {
-        best = b;
-      }
+    others.filter(room => overlaps(room, rect)).forEach(room => {
+      [{x: room.x - rect.width}, {x: room.x + room.width}, {y: room.y - rect.height}, {y: room.y + room.height}].forEach(move => {
+        const candidate = {...rect, ...move};
+        const distance = Math.abs(candidate.x - rect.x) + Math.abs(candidate.y - rect.y);
+        if (free(candidate) && (!best || distance < best.distance)) {
+          best = {...candidate, distance: distance};
+        }
+      });
     });
-    return best;
+    return best && best.distance <= 2 ? {x: best.x, y: best.y, width: best.width, height: best.height} : null;
+  }
+
+  // ---------- Walls, floors and doorways ----------
+
+  // Which rows of a wall's tiles make the wall: a trim along the top, plain wall, then a rail and
+  // panels at the bottom. Small rooms get a shorter wall.
+  function wallRows(height) {
+    return height >= 7 ? [0, 2, 3] : height >= 5 ? [0, 3] : height >= 3 ? [3] : [];
+  }
+
+  function wallHeight(room) {
+    return wallRows(rectOf(room).height).length;
+  }
+
+  function floorTile(room) {
+    return {col: room.floor % 12, row: 4 + Math.floor(room.floor / 12)};
+  }
+
+  function drawTile(g, tiles, col, row, x, y) {
+    g.drawImage(tiles, 1 + 33 * col, 1 + 33 * row, 32, 32, x, y, CELL, CELL);
+  }
+
+  // Where rooms touch, a doorway goes in the middle of the wall they share. Rooms side by side get
+  // it below their walls, and a room under another gets it through its wall.
+  function doorways() {
+    const doors = [];
+    const all = rooms().map(room => ({room: room, ...rectOf(room)}));
+    all.forEach(a => all.forEach(b => {
+      if (a.x + a.width === b.x) {
+        const top = Math.max(a.y + wallHeight(a.room), b.y + wallHeight(b.room));
+        const bottom = Math.min(a.y + a.height, b.y + b.height);
+        if (bottom - top >= 1) {
+          doors.push({across: false, x: b.x, y: top + Math.floor((bottom - top - 1) / 2), a: a.room, b: b.room});
+        }
+      } else if (a.y + a.height === b.y) {
+        const left = Math.max(a.x, b.x), right = Math.min(a.x + a.width, b.x + b.width);
+        if (right - left >= 1) {
+          doors.push({across: true, x: left + Math.floor((right - left - 1) / 2), y: b.y, a: a.room, b: b.room});
+        }
+      }
+    }));
+    return doors;
+  }
+
+  // A room's floor, its wall along the top, and its label on the wall
+  function drawRoomInside(g, tiles, room) {
+    const r = rectOf(room);
+    const floor = floorTile(room);
+    const wall = wallRows(r.height);
+    for (let i = 0; i < r.width; i++) {
+      for (let j = 0; j < r.height; j++) {
+        if (j < wall.length) {
+          drawTile(g, tiles, room.wall, wall[j], (r.x + i) * CELL, (r.y + j) * CELL);
+        } else {
+          drawTile(g, tiles, floor.col, floor.row, (r.x + i) * CELL, (r.y + j) * CELL);
+        }
+      }
+    }
+  }
+
+  function drawRoomBorder(g, room) {
+    const r = rectOf(room);
+    g.strokeStyle = BORDER;
+    g.lineWidth = 6;
+    g.strokeRect(r.x * CELL, r.y * CELL, r.width * CELL, r.height * CELL);
+  }
+
+  // A doorway clears the border between two rooms, and the wall of the room below, and shows the floor
+  function drawDoor(g, tiles, door) {
+    const x = door.x * CELL, y = door.y * CELL;
+    const a = floorTile(door.a), b = floorTile(door.b);
+    g.save();
+    g.beginPath();
+    if (door.across) {
+      const depth = wallHeight(door.b) * CELL;
+      g.rect(x, y - 4, CELL, depth + 4);
+      g.clip();
+      drawTile(g, tiles, a.col, a.row, x, y - CELL);
+      for (let j = 0; j <= wallHeight(door.b); j++) {
+        drawTile(g, tiles, b.col, b.row, x, y + j * CELL);
+      }
+      g.restore();
+      g.fillStyle = BORDER;
+      g.fillRect(x - 3, y - 4, 4, depth + 4);
+      g.fillRect(x + CELL - 1, y - 4, 4, depth + 4);
+    } else {
+      g.rect(x - 4, y, 8, CELL);
+      g.clip();
+      drawTile(g, tiles, a.col, a.row, x - CELL, y);
+      drawTile(g, tiles, b.col, b.row, x, y);
+      g.restore();
+      g.fillStyle = BORDER;
+      g.fillRect(x - 4, y - 3, 8, 4);
+      g.fillRect(x - 4, y + CELL - 1, 8, 4);
+    }
+  }
+
+  // The room's color tag and label, on its wall
+  function drawRoomLabel(g, room) {
+    const r = rectOf(room);
+    const x = r.x * CELL + 8, y = r.y * CELL + 7;
+    g.fillStyle = "#202020";
+    g.fillRect(x, y + 2, 10, 10);
+    g.fillStyle = room.color;
+    g.fillRect(x + 1, y + 3, 8, 8);
+    g.font = "bold 14px 'Share Tech', sans-serif";
+    g.textAlign = "left";
+    g.textBaseline = "top";
+    shadowText(g, room.label.toUpperCase(), x + 15, y, "#ffffff", "#202020");
+  }
+
+  // ---------- Furniture ----------
+
+  // The furniture art is drawn smaller than it is, so it's smoothed. It stands at the bottom middle of its cells.
+  function spriteBox(sprite, rect) {
+    const img = image(DECOR + sprite);
+    if (!img) {
+      return null;
+    }
+    const w = (img.width - 2 * DECOR_PADDING) * DECOR_SCALE, h = (img.height - 2 * DECOR_PADDING) * DECOR_SCALE;
+    return {img: img, x: (rect.x + rect.width / 2) * CELL - w / 2, y: (rect.y + rect.height) * CELL - h, w: w, h: h};
+  }
+
+  function drawSprite(g, sprite, rect, alpha) {
+    const box = spriteBox(sprite, rect);
+    if (!box) {
+      return null;
+    }
+    g.save();
+    g.globalAlpha = alpha || 1;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(box.img, DECOR_PADDING, DECOR_PADDING, box.img.width - 2 * DECOR_PADDING, box.img.height - 2 * DECOR_PADDING,
+      box.x, box.y, box.w, box.h);
+    g.restore();
+    return box;
+  }
+
+  // A count of what's inside, at the corner of a piece that holds things
+  function drawBadge(g, text, x, y) {
+    g.font = "bold 12px 'Share Tech Mono', monospace";
+    const w = Math.max(16, g.measureText(text).width + 8);
+    g.fillStyle = "#202020";
+    g.fillRect(x - w, y, w, 16);
+    g.fillStyle = "#3b3b3b";
+    g.fillRect(x - w + 1, y + 1, w - 2, 14);
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "#ffffff";
+    g.fillText(text, x - w / 2, y + 8.5);
   }
 
   // ---------- Drawing ----------
 
-  let hits = [];  // the filled slots on the rooms canvas: {x, y, size, item | bucket, more}
+  let hits = [];  // what can be clicked on the rooms canvas, front-most last: {x, y, w, h, bucket | items}
 
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    hits = [];
 
-    // The grid only shows while editing. Viewing leaves the background clear
     if (editing) {
+      // The grid only shows while editing. Viewing leaves the background clear
       ctx.fillStyle = "#fbfbf8";
       ctx.fillRect(0, 0, columns * CELL, rows * CELL);
       ctx.fillStyle = "#9a9a90";
@@ -212,35 +414,76 @@ $(function() {
       ctx.lineTo(gx + GRIP, gy + GRIP);
       ctx.lineTo(gx - GRIP, gy + GRIP);
       ctx.fill();
+    }
 
-      // Every bucket where it is, outer ones first so the ones inside are drawn on top
-      data.buckets.slice().sort((a, b) => depth(a) - depth(b) || a.id - b.id).forEach(drawEditBucket);
-    } else {
-      // Viewing shows the rooms. What's inside a room, items and containers, sits in its slots
-      hits = [];
-      data.buckets.filter(b => !b.parent_id).forEach(b => {
-        const r = rectOf(b);
-        drawRoom(ctx, b, r.x * CELL, r.y * CELL, r.width * CELL, r.height * CELL, VIEW_PX, hits);
-        if (b.id === selectedId) {
-          highlight(ctx, r.x * CELL, r.y * CELL, r.width * CELL, r.height * CELL);
+    const tiles = image(TILES);
+    if (tiles) {
+      rooms().forEach(room => drawRoomInside(ctx, tiles, room));
+      rooms().forEach(room => drawRoomBorder(ctx, room));
+      doorways().forEach(door => drawDoor(ctx, tiles, door));
+    }
+    rooms().forEach(room => drawRoomLabel(ctx, room));
+
+    drawOrder(furniture()).forEach(piece => {
+      const r = rectOf(piece);
+      const box = drawSprite(ctx, piece.sprite, r);
+      if (box && piece.storage) {
+        hits.push({x: box.x, y: box.y, w: box.w, h: box.h, bucket: piece});
+        const count = totalItems(piece.id);
+        if (count && !editing) {
+          drawBadge(ctx, String(count), box.x + box.w + 4, box.y - 4);
+        }
+      }
+    });
+
+    // Items lying loose in a room are in a sack in its corner, which opens like a chest
+    if (!editing) {
+      rooms().forEach(room => {
+        const count = itemsIn(room.id).length;
+        const sack = image("containers/" + SACK);
+        if (count && sack) {
+          const r = rectOf(room), s = iconSize(1);
+          const x = (r.x + r.width) * CELL - s - 6, y = (r.y + r.height) * CELL - s - 6;
+          ctx.drawImage(sack, x, y, s, s);
+          drawBadge(ctx, String(count), x + s + 2, y - 6);
+          hits.push({x: x, y: y, w: s, h: s, bucket: room, items: true});
         }
       });
-      drawContainerWindow();
+    }
+
+    // What's picked: a highlight, and for a room while editing, its resize handle
+    const selected = byId(selectedId);
+    if (selected && (selected.kind === "room" || selected.kind === "furniture")) {
+      const r = rectOf(selected);
+      const box = selected.kind === "furniture" ? spriteBox(selected.sprite, r) : null;
+      if (box) {
+        highlight(ctx, box.x, box.y, box.w, box.h);
+      } else {
+        highlight(ctx, r.x * CELL, r.y * CELL, r.width * CELL, r.height * CELL);
+      }
+      if (editing && selected.kind === "room") {
+        ctx.fillStyle = "#1565c0";
+        ctx.fillRect((r.x + r.width) * CELL - 6, (r.y + r.height) * CELL - 6, 12, 12);
+      }
     }
 
     if (drag && drag.type === "draw") {
       const r = drawRect(drag);
       ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = "#222";
+      ctx.strokeStyle = settle(r) === r ? "#222" : "#c62828";
       ctx.lineWidth = 2;
       ctx.strokeRect(r.x * CELL, r.y * CELL, r.width * CELL, r.height * CELL);
       ctx.setLineDash([]);
     }
-  }
 
-  // Screen pixels for each art pixel while editing: bigger art in bigger rooms, kept to whole device pixels
-  function artScale(w, h) {
-    return Math.max(1, Math.round((Math.min(w, h) >= 6 * CELL ? 2 : 1) * ratio)) / ratio;
+    // A piece being placed follows the mouse, red where it can't go
+    if (placing && placing.x !== undefined) {
+      const r = placeRect(placing);
+      drawSprite(ctx, placing.piece.sprite, r, 0.65);
+      ctx.strokeStyle = roomFor(r) ? "#1565c0" : "#c62828";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(r.x * CELL + 1, r.y * CELL + 1, r.width * CELL - 2, r.height * CELL - 2);
+    }
   }
 
   // An icon's size: a whole number of device pixels for each of its pixels, fitting in a slot
@@ -284,59 +527,85 @@ $(function() {
 
   const LABEL = 18;  // room for a label above the slots
 
-  // A bucket's panel with its color tag and label. Returns the width of the panel's edge.
-  function drawFrame(g, bucket, x, y, w, h, px) {
-    const style = STYLES[bucket.style] || STYLES.stone;
-    const panel = image(style.panel);
-    const d = panel ? drawPanel(g, panel, x, y, w, h, px) : 0;
-    if (!panel) {
-      g.fillStyle = "#555";
-      g.fillRect(x, y, w, h);
+  // ---------- Windows: what a piece of furniture or a container holds, and an item's details ----------
+
+  const $containerWindow = $("#container-window");
+  const containerCanvas = $("#container-canvas")[0];
+  const containerCtx = containerCanvas.getContext("2d");
+  let openId = null;  // what's open
+  let windowHits = [];
+  const WINDOW_COLUMNS = 6;
+
+  // What a window shows: the containers inside, then the items. A room's window is its loose items.
+  function contentsOf(bucket) {
+    const containers = bucket.kind === "room" ? [] : childrenOf(bucket.id).filter(b => b.kind === "container");
+    return [...containers.map(b => ({bucket: b})), ...itemsIn(bucket.id).map(i => ({item: i}))];
+  }
+
+  // Position a window next to what opened it, inside the rooms area
+  function placeWindow($window, anchor) {
+    const area = $(".rooms-layout")[0].getBoundingClientRect();
+    const width = $window.outerWidth();
+    let left = anchor.right - area.left + 8;
+    if (anchor.right + width + 8 > window.innerWidth) {
+      left = Math.max(0, anchor.left - area.left - width - 8);
     }
-    g.save();
-    g.beginPath();
-    g.rect(x, y, w, h);
-    g.clip();
-    // The bucket's color is a tag in front of its label
-    const pad = Math.max(3, d / 2), tag = 8;
+    $window.css({left: left, top: Math.max(0, anchor.top - area.top)});
+  }
+
+  function openContainer(bucket, anchor) {
+    closeItem();
+    openId = bucket.id;
+    const parent = byId(bucket.parent_id);
+    $containerWindow.prop("hidden", false);
+    $("#container-back").prop("hidden", !parent || parent.kind === "room");
+    drawContainerWindow();
+    if (anchor) {
+      placeWindow($containerWindow, anchor);
+    }
+  }
+
+  function closeContainer() {
+    openId = null;
+    $containerWindow.prop("hidden", true);
+  }
+
+  // The open window, as big as what's in it needs: a panel with a slot for each thing.
+  // What doesn't fit is counted on the last slot.
+  function drawContainerWindow() {
+    const bucket = byId(openId);
+    if (!bucket || editing) {
+      closeContainer();
+      return;
+    }
+    const g = containerCtx, px = VIEW_PX, d = EDGE * px, size = SLOT * px, step = size + px;
+    const contents = contentsOf(bucket);
+    const rows = Math.min(6, Math.max(2, Math.ceil((contents.length + 1) / WINDOW_COLUMNS)));
+    const width = 2 * d + WINDOW_COLUMNS * step + 2 * px;
+    const height = Math.max(d, 4 + LABEL) + rows * step + d + px;
+    sizeCanvasTo(containerCanvas, width, height);
+    windowHits = [];
+
+    const style = STYLES[bucket.style] || STYLES.stone;
+    const panel = image(style.panel), slot = image(style.slot);
+    if (!panel || !slot) {
+      return;
+    }
+    drawPanel(g, panel, 0, 0, width, height, px);
+    const pad = d / 2, tag = 8;
     g.fillStyle = style.shadow;
-    g.fillRect(x + pad, y + pad + 2, tag + 2, tag + 2);
+    g.fillRect(pad, pad + 2, tag + 2, tag + 2);
     g.fillStyle = bucket.color;
-    g.fillRect(x + pad + 1, y + pad + 3, tag, tag);
+    g.fillRect(pad + 1, pad + 3, tag, tag);
     g.font = "bold 14px 'Share Tech', sans-serif";
     g.textAlign = "left";
     g.textBaseline = "top";
-    shadowText(g, bucket.label.toUpperCase(), x + pad + tag + 6, y + pad, style.text, style.shadow);
-    g.restore();
-    return d;
-  }
+    shadowText(g, bucket.label.toUpperCase(), pad + tag + 6, pad, style.text, style.shadow);
 
-  // A room as an inventory: its containers, then its items, each in a slot, then empty slots.
-  // What doesn't fit is counted on the last slot. Filled slots are added to slotHits for clicks.
-  function drawRoom(g, bucket, x, y, w, h, px, slotHits) {
-    const style = STYLES[bucket.style] || STYLES.stone;
-    const d = drawFrame(g, bucket, x, y, w, h, px);
-    const pad = Math.max(3, d / 2);
-    const left = x + d, top = Math.max(y + pad + LABEL, y + d), right = x + w - d, bottom = y + h - d;
-    const slot = image(style.slot);
-    const size = SLOT * px, step = size + px;
-    const columns = Math.floor((right - left + px) / step);
-    const rows = Math.floor((bottom - top + px) / step);
-    const contents = [...childrenOf(bucket.id).map(b => ({bucket: b})), ...itemsIn(bucket.id).map(i => ({item: i}))];
-    const slots = columns * rows;
-    if (!slot || slots < 1) {
-      const count = totalItems(bucket.id);
-      if (count && h >= 2 * CELL) {
-        g.font = "12px 'Share Tech Mono', monospace";
-        g.textAlign = "right";
-        g.textBaseline = "bottom";
-        shadowText(g, itemCount(count), x + w - pad, y + h - pad / 2, style.text, style.shadow);
-      }
-      return;
-    }
-    const start = left + (right - left + px - columns * step) / 2;  // center the slots in the space
+    const top = Math.max(d, pad + LABEL), left = d + px;
+    const slots = WINDOW_COLUMNS * rows;
     for (let n = 0; n < slots; n++) {
-      const sx = start + (n % columns) * step, sy = top + Math.floor(n / columns) * step;
+      const sx = left + (n % WINDOW_COLUMNS) * step, sy = top + Math.floor(n / WINDOW_COLUMNS) * step;
       g.drawImage(slot, sx, sy, size, size);
       const content = contents[n];
       if (!content) {
@@ -347,25 +616,25 @@ $(function() {
         g.textAlign = "center";
         g.textBaseline = "middle";
         shadowText(g, "+" + (contents.length - n), sx + size / 2, sy + size / 2, "#ffffff", "#1a1a1a");
-        slotHits.push({x: sx, y: sy, size: size, bucket: bucket, more: true});
+        windowHits.push({x: sx, y: sy, w: size, h: size, bucket: bucket, more: true});
         break;
       }
       drawSlotContent(g, content, sx, sy, size, px);
-      slotHits.push({x: sx, y: sy, size: size, ...content});
+      windowHits.push({x: sx, y: sy, w: size, h: size, ...content});
     }
   }
 
   // A container shows its icon and how many items are in it. An item shows its icon, or the first
   // letter of its title, and its quantity.
   function drawSlotContent(g, content, x, y, size, px) {
-    const path = content.bucket ? "containers/" + (content.bucket.icon || DEFAULT_ICON)
+    const iconPath = content.bucket ? "containers/" + (content.bucket.icon || DEFAULT_ICON)
       : content.item.icon ? "items/" + content.item.icon : null;
-    const icon = path && image(path);
+    const icon = iconPath && image(iconPath);
     if (icon) {
       const s = iconSize(px);
       g.drawImage(icon, x + (size - s) / 2, y + (size - s) / 2, s, s);
     } else if (content.item) {
-      g.font = `bold ${px > 1 ? 18 : 11}px 'Share Tech Mono', monospace`;
+      g.font = "bold 18px 'Share Tech Mono', monospace";
       g.textAlign = "center";
       g.textBaseline = "middle";
       shadowText(g, content.item.title.charAt(0).toUpperCase(), x + size / 2, y + size / 2, "#ffffff", "#1a1a1a");
@@ -380,75 +649,6 @@ $(function() {
     if (content.bucket && content.bucket.id === selectedId) {
       highlight(g, x, y, size, size);
     }
-  }
-
-  // Editing draws every bucket where it is on the grid, without slots
-  function drawEditBucket(bucket) {
-    const r = rectOf(bucket);
-    const x = r.x * CELL, y = r.y * CELL, w = r.width * CELL, h = r.height * CELL;
-    drawFrame(ctx, bucket, x, y, w, h, artScale(w, h));
-    if (bucket.id === selectedId) {
-      highlight(ctx, x, y, w, h);
-      ctx.fillStyle = "#1565c0";
-      ctx.fillRect(x + w - 6, y + h - 6, 12, 12);
-    }
-  }
-
-  // ---------- Windows: an open container, and an item's details ----------
-
-  const $containerWindow = $("#container-window");
-  const containerCanvas = $("#container-canvas")[0];
-  const containerCtx = containerCanvas.getContext("2d");
-  let openId = null;  // the container that's open
-  let windowHits = [];
-  const WINDOW_COLUMNS = 6;
-
-  function isContainer(bucket) {
-    return !!(bucket && bucket.parent_id);
-  }
-
-  // Position a window next to a slot, inside the rooms area
-  function placeWindow($window, anchor) {
-    const area = $(".rooms-layout")[0].getBoundingClientRect();
-    const width = $window.outerWidth();
-    let left = anchor.right - area.left + 8;
-    if (anchor.right + width + 8 > window.innerWidth) {
-      left = Math.max(0, anchor.left - area.left - width - 8);
-    }
-    $window.css({left: left, top: Math.max(0, anchor.top - area.top)});
-  }
-
-  function openContainer(bucket, anchor) {
-    closeItem();
-    openId = bucket.id;
-    $containerWindow.prop("hidden", false);
-    $("#container-back").prop("hidden", !isContainer(byId(bucket.parent_id)));
-    drawContainerWindow();
-    if (anchor) {
-      placeWindow($containerWindow, anchor);
-    }
-  }
-
-  function closeContainer() {
-    openId = null;
-    $containerWindow.prop("hidden", true);
-  }
-
-  // The open container, as big as its contents need
-  function drawContainerWindow() {
-    const bucket = byId(openId);
-    if (!bucket || editing) {
-      closeContainer();
-      return;
-    }
-    const px = VIEW_PX, d = EDGE * px, step = SLOT * px + px;
-    const count = childrenOf(bucket.id).length + itemsIn(bucket.id).length;
-    const rows = Math.min(6, Math.max(2, Math.ceil((count + 1) / WINDOW_COLUMNS)));
-    const width = 2 * d + WINDOW_COLUMNS * step + 2 * px;
-    const height = Math.max(d, 4 + LABEL) + rows * step + d + px;
-    sizeCanvasTo(containerCanvas, width, height);
-    windowHits = [];
-    drawRoom(containerCtx, bucket, 0, 0, width, height, px, windowHits);
   }
 
   $("#container-close").on("click", closeContainer);
@@ -487,18 +687,21 @@ $(function() {
   });
 
   $(document).on("keydown", function(e) {
-    if (e.key === "Escape") {
-      if (!$itemWindow.prop("hidden")) {
-        closeItem();
-      } else {
-        closeContainer();
-      }
+    if (e.key !== "Escape") {
+      return;
+    }
+    if (placing) {
+      stopPlacing();
+    } else if (!$itemWindow.prop("hidden")) {
+      closeItem();
+    } else {
+      closeContainer();
     }
   });
 
-  // The filled slot under a point in a canvas's pixels
+  // What can be clicked under a point in a canvas's pixels, front-most first
   function hitAt(list, x, y) {
-    return list.find(h => x >= h.x && x < h.x + h.size && y >= h.y && y < h.y + h.size) || null;
+    return list.slice().reverse().find(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) || null;
   }
 
   function pixelsAt(e, target) {
@@ -506,21 +709,21 @@ $(function() {
     return {x: e.clientX - box.left, y: e.clientY - box.top};
   }
 
-  // A slot's place on the page, for a window to open next to
-  function slotBox(hit, target) {
+  // A hit's place on the page, for a window to open next to
+  function hitBox(hit, target) {
     const box = target.getBoundingClientRect();
-    return {left: box.left + hit.x, top: box.top + hit.y, right: box.left + hit.x + hit.size};
+    return {left: box.left + hit.x, top: box.top + hit.y, right: box.left + hit.x + hit.w};
   }
 
-  // Clicking a slot: an item shows its details, a container opens, and +N shows the room's list
-  function clickSlot(hit, target) {
+  // Clicking: an item shows its details, furniture or a container opens, and +N shows the list on the side
+  function clickHit(hit, target) {
     if (hit.item) {
-      showItem(hit.item, slotBox(hit, target));
+      showItem(hit.item, hitBox(hit, target));
     } else if (hit.more) {
       select(hit.bucket.id);
     } else {
       select(hit.bucket.id);
-      openContainer(hit.bucket, slotBox(hit, target));
+      openContainer(hit.bucket, hitBox(hit, target));
     }
   }
 
@@ -528,7 +731,7 @@ $(function() {
     const p = pixelsAt(e, containerCanvas);
     const hit = hitAt(windowHits, p.x, p.y);
     if (hit) {
-      clickSlot(hit, containerCanvas);
+      clickHit(hit, containerCanvas);
     }
   }).on("mousemove", function(e) {
     const p = pixelsAt(e, containerCanvas);
@@ -538,13 +741,8 @@ $(function() {
   });
 
   function hitTitle(hit) {
-    return hit.item ? hit.item.title : hit.more ? "More in " + hit.bucket.label : hit.bucket.label;
-  }
-
-  // Viewing, only rooms take clicks and drops; containers are in their slots
-  function roomAt(point) {
-    return data.buckets.find(b => !b.parent_id && point.x >= b.x && point.x <= b.x + b.width &&
-      point.y >= b.y && point.y <= b.y + b.height) || null;
+    return hit.item ? hit.item.title : hit.more ? "More in " + hit.bucket.label
+      : hit.items ? "Items in " + hit.bucket.label : hit.bucket.label;
   }
 
   // ---------- Mouse ----------
@@ -552,10 +750,6 @@ $(function() {
   function pointAt(e) {
     const box = canvas.getBoundingClientRect();
     return {x: (e.clientX - box.left) / CELL, y: (e.clientY - box.top) / CELL};
-  }
-
-  function clamp(value, min, max) {
-    return Math.max(min, Math.min(max, value));
   }
 
   // Corners snap to the dots
@@ -570,13 +764,19 @@ $(function() {
     };
   }
 
+  // The cells a piece being placed would cover, centered on the mouse
+  function placeRect(place) {
+    const w = place.piece.width, h = place.piece.height;
+    return {x: Math.round(place.x - w / 2), y: Math.round(place.y - h / 2), width: w, height: h};
+  }
+
   function onHandle(point) {
     const b = byId(selectedId);
-    return b && Math.abs(point.x - (b.x + b.width)) < 0.5 && Math.abs(point.y - (b.y + b.height)) < 0.5;
+    return b && b.kind === "room" && Math.abs(point.x - (b.x + b.width)) < 0.4 && Math.abs(point.y - (b.y + b.height)) < 0.4;
   }
 
   function onGridGrip(point) {
-    return point.x > columns - 0.6 && point.y > rows - 0.6;
+    return point.x > columns - 0.4 && point.y > rows - 0.4;
   }
 
   $canvas.on("mousedown", function(e) {
@@ -586,13 +786,12 @@ $(function() {
     e.preventDefault();
     canvas.focus({preventScroll: true});
     const point = pointAt(e);
-    const bucket = bucketAt(point);
 
     if (!editing) {
       const p = pixelsAt(e, canvas);
       const hit = hitAt(hits, p.x, p.y);
       if (hit) {
-        clickSlot(hit, canvas);
+        clickHit(hit, canvas);
       } else {
         const room = roomAt(point);
         closeItem();
@@ -600,14 +799,26 @@ $(function() {
         select(room ? room.id : null);
       }
       return;
-    } else if (onHandle(point)) {
+    }
+
+    if (placing) {
+      placeFurniture(placeRect({...placing, ...point}), e.shiftKey);
+      return;
+    }
+    const piece = furnitureAt(point, false);
+    const room = roomAt(point);
+    if (onHandle(point)) {
       const b = byId(selectedId);
       drag = {type: "resize", bucket: b, width: b.width, height: b.height};
     } else if (onGridGrip(point)) {
       drag = {type: "grid"};
-    } else if (bucket && !drawInside && !e.shiftKey) {
-      select(bucket.id);
-      drag = {type: "move", bucket: bucket, start: point, dx: 0, dy: 0, ids: [bucket.id, ...descendantIds(bucket.id)]};
+    } else if (piece) {
+      select(piece.id);
+      drag = {type: "move", bucket: piece, start: point, dx: 0, dy: 0, ids: [piece.id]};
+    } else if (room) {
+      select(room.id);
+      const ids = [room.id, ...childrenOf(room.id).filter(b => b.kind === "furniture").map(b => b.id)];
+      drag = {type: "move", bucket: room, start: point, dx: 0, dy: 0, ids: ids};
     } else {
       drag = {type: "draw", point: point, start: corner(point), end: corner(point)};
     }
@@ -624,12 +835,25 @@ $(function() {
       const hit = hitAt(hits, p.x, p.y);
       canvas.style.cursor = hit || roomAt(point) ? "pointer" : "default";
       canvas.title = hit ? hitTitle(hit) : "";
+    } else if (placing) {
+      placing.x = point.x;
+      placing.y = point.y;
+      canvas.style.cursor = "copy";
+      render();
     } else if (onHandle(point) || onGridGrip(point)) {
       canvas.style.cursor = "nwse-resize";
-    } else if (bucketAt(point) && !drawInside && !e.shiftKey) {
+    } else if (furnitureAt(point, false) || roomAt(point)) {
       canvas.style.cursor = "move";
+      const piece = furnitureAt(point, false);
+      canvas.title = piece ? piece.label : "";
     } else {
       canvas.style.cursor = "crosshair";
+      canvas.title = "";
+    }
+  }).on("mouseleave", function() {
+    if (placing) {
+      delete placing.x;
+      render();
     }
   });
 
@@ -665,44 +889,122 @@ $(function() {
     if (finished.type === "draw") {
       const rect = drawRect(finished);
       if (rect.width && rect.height) {
-        addBucket(rect);
+        const room = settle(rect);
+        if (room) {
+          addRoom(room);
+        } else {
+          addFlashMessage("warning", "Rooms can touch, but can't overlap. Draw it beside the others.");
+        }
       } else {
-        // A click without a drag selects what's under it, or nothing
-        const clicked = bucketAt(finished.point);
-        select(clicked ? clicked.id : null);
+        select(null);
       }
     } else if (finished.type === "move" && (finished.dx || finished.dy)) {
-      const b = finished.bucket;
-      finished.ids.forEach(id => {
-        byId(id).x += finished.dx;
-        byId(id).y += finished.dy;
-      });
-      b.parent_id = parentIdFor(b, finished.ids);
-      changed();
+      moveBy(finished);
     } else if (finished.type === "resize" && (finished.width !== finished.bucket.width || finished.height !== finished.bucket.height)) {
-      const b = finished.bucket;
-      b.width = finished.width;
-      b.height = finished.height;
-      b.parent_id = parentIdFor(b, [b.id, ...descendantIds(b.id)]);
-      changed();
+      resizeRoom(finished);
     }
     render();
   });
+
+  // A room moves with its furniture, and clicks into place beside the rooms it touches. Furniture
+  // moves to whichever room it's dropped in.
+  function moveBy(move) {
+    const b = move.bucket;
+    const target = {x: b.x + move.dx, y: b.y + move.dy, width: b.width, height: b.height};
+    if (b.kind === "room") {
+      const place = settle(target, b.id);
+      if (!place) {
+        addFlashMessage("warning", "Rooms can touch, but can't overlap.");
+        return;
+      }
+      move.ids.forEach(id => {
+        byId(id).x += place.x - b.x;
+        byId(id).y += place.y - b.y;
+      });
+    } else {
+      const room = roomFor(target);
+      if (!room) {
+        addFlashMessage("warning", "Furniture has to stand inside a room.");
+        return;
+      }
+      b.x = target.x;
+      b.y = target.y;
+      b.parent_id = room.id;
+    }
+    changed();
+  }
+
+  // Furniture stays inside its room when the room gets smaller
+  function resizeRoom(resize) {
+    const room = resize.bucket;
+    const rect = {x: room.x, y: room.y, width: resize.width, height: resize.height};
+    const pieces = childrenOf(room.id).filter(b => b.kind === "furniture");
+    if (rooms().some(other => other.id !== room.id && overlaps(other, rect))) {
+      addFlashMessage("warning", "Rooms can touch, but can't overlap.");
+      return;
+    }
+    if (pieces.some(p => p.width > rect.width || p.height > rect.height)) {
+      addFlashMessage("warning", "Some of the furniture wouldn't fit. Move it out first.");
+      return;
+    }
+    room.width = rect.width;
+    room.height = rect.height;
+    pieces.forEach(p => {
+      p.x = clamp(p.x, rect.x, rect.x + rect.width - p.width);
+      p.y = clamp(p.y, rect.y, rect.y + rect.height - p.height);
+    });
+    changed();
+  }
 
   $canvas.on("keydown", function(e) {
     if ((e.key === "Delete" || e.key === "Backspace") && selectedId && editing) {
       e.preventDefault();
       deleteBucket();
-    } else if (e.key === "Escape") {
+    } else if (e.key === "Escape" && !placing) {
       select(null);
     }
   });
 
-  $("#draw-mode").on("click", function() {
-    drawInside = !drawInside;
-    $(this).attr("aria-pressed", drawInside).toggleClass("clicky-primary", drawInside)
-      .toggleClass("clicky-secondary", !drawInside);
+  // ---------- Placing furniture ----------
+
+  function stopPlacing() {
+    placing = null;
+    $(".decor-pick").removeClass("selected").attr("aria-pressed", false);
+    render();
+  }
+
+  $(".decor-pick").on("click", function() {
+    const sprite = $(this).data("sprite");
+    if (placing && placing.piece.sprite === sprite) {
+      stopPlacing();
+      return;
+    }
+    placing = {piece: pieceFor(sprite)};
+    $(".decor-pick").removeClass("selected").attr("aria-pressed", false);
+    $(this).addClass("selected").attr("aria-pressed", true);
+    canvas.focus({preventScroll: true});
   });
+
+  // A piece goes in the room it's clicked in. Shift-click places another of the same piece.
+  function placeFurniture(rect, another) {
+    const room = roomFor(rect);
+    if (!room) {
+      addFlashMessage("warning", "Click inside a room to put the furniture there.");
+      return;
+    }
+    const piece = placing.piece;
+    const label = piece.label.charAt(0).toUpperCase() + piece.label.slice(1);
+    const bucket = {
+      id: nextNewId--, label: label, kind: "furniture", color: room.color, style: room.style, icon: null,
+      sprite: piece.sprite, storage: piece.storage, wall: 0, floor: 1, ...rect, parent_id: room.id,
+    };
+    data.buckets.push(bucket);
+    if (!another) {
+      stopPlacing();
+    }
+    changed();
+    select(bucket.id);
+  }
 
   // ---------- Editing the layout ----------
   // Edits change data.buckets in the page only. Save sends the whole layout, Cancel puts back savedBuckets.
@@ -724,17 +1026,10 @@ $(function() {
     $("#save-rooms").text(hasChanges() ? "Save changes" : "Save");
   }
 
-  function parentIdFor(bucket, skipIds) {
-    const parent = containerFor(bucket, skipIds);
-    return parent ? parent.id : null;
-  }
-
-  function addBucket(rect) {
-    const parent = containerFor(rect, []);
+  function addRoom(rect) {
     const bucket = {
-      id: nextNewId--, label: parent ? "New space" : "New room",
-      color: PALETTE[data.buckets.length % PALETTE.length], style: parent ? parent.style : "stone", icon: null,
-      ...rect, parent_id: parent ? parent.id : null,
+      id: nextNewId--, label: "New room", kind: "room", color: PALETTE[rooms().length % PALETTE.length],
+      style: "stone", icon: null, sprite: null, storage: false, wall: 0, floor: 1, ...rect, parent_id: null,
     };
     data.buckets.push(bucket);
     changed();
@@ -742,13 +1037,24 @@ $(function() {
     $("#bucket-label").trigger("focus").trigger("select");
   }
 
-  // What was inside moves up to its parent, as the server does with items when this is saved
+  // A container has no place on the grid: it's inside furniture or another container
+  function addContainer(parent) {
+    const bucket = {
+      id: nextNewId--, label: "New container", kind: "container", color: parent.color, style: parent.style,
+      icon: DEFAULT_ICON, sprite: null, storage: false, wall: 0, floor: 1, x: 0, y: 0, width: 1, height: 1,
+      parent_id: parent.id,
+    };
+    data.buckets.push(bucket);
+    changed();
+    select(bucket.id);
+    $("#bucket-label").trigger("focus").trigger("select");
+  }
+
+  // Everything inside goes too. Items in it move up to what it was in when this is saved.
   function deleteBucket() {
     const bucket = byId(selectedId);
-    childrenOf(bucket.id).forEach(child => {
-      child.parent_id = bucket.parent_id;
-    });
-    data.buckets = data.buckets.filter(b => b !== bucket);
+    const gone = [bucket.id, ...descendantIds(bucket.id)];
+    data.buckets = data.buckets.filter(b => !gone.includes(b.id));
     changed();
     select(bucket.parent_id);
   }
@@ -757,6 +1063,7 @@ $(function() {
 
   function setEditing(on) {
     editing = on;
+    placing = null;
     closeItem();
     closeContainer();
     $("#rooms-page").toggleClass("rooms-editing", on).toggleClass("rooms-viewing", !on);
@@ -811,14 +1118,13 @@ $(function() {
       data: JSON.stringify({columns: columns, rows: rows, buckets: data.buckets}),
     })
       .done(response => {
-        // New buckets have their real ids now, so select by position instead
-        const selected = byId(selectedId);
+        // New buckets have their real ids now. They're saved in the order they're sent, so the
+        // selected one is at the same place in the list.
+        const index = data.buckets.findIndex(b => b.id === selectedId);
         data = {buckets: response.buckets, items: response.items};
         columns = response.columns;
         rows = response.rows;
-        const match = selected && data.buckets.find(b => b.x === selected.x && b.y === selected.y &&
-          b.width === selected.width && b.height === selected.height);
-        selectedId = match ? match.id : null;
+        selectedId = index >= 0 && data.buckets[index] ? data.buckets[index].id : null;
         setEditing(false);
       })
       .fail(xhr => addFlashMessage("danger", errorMessage(xhr)))
@@ -838,18 +1144,20 @@ $(function() {
       .done(response => {
         data = {buckets: response.buckets, items: response.items};
         render();
+        drawContainerWindow();
         showPanel();
       })
       .fail(xhr => addFlashMessage("danger", errorMessage(xhr)));
   }
 
-  // Items in the side panel can be dragged onto a room
+  // Items in the side panel can be dragged onto furniture that holds things, a room, or an open window
   $(".rooms-panel").on("dragstart", "li[data-item]", function(e) {
     e.originalEvent.dataTransfer.setData("text/plain", $(this).attr("data-item"));
     e.originalEvent.dataTransfer.effectAllowed = "move";
   });
 
-  // Where a dragged item lands: a container's slot, or else the room (or open container) under it
+  // Where a dragged item lands: a container's slot, furniture that holds things, or else the room
+  // (or open window) under it
   function dropTarget(e, target) {
     const p = pixelsAt(e.originalEvent, target);
     const hit = hitAt(target === canvas ? hits : windowHits, p.x, p.y);
@@ -901,10 +1209,14 @@ $(function() {
     $("<a>", {href: `${listingUrl}/${item.id}`}).text(item.title).appendTo($li);
     $("<small>").text(` ${item.quantity} on hand`).appendTo($li);
     if (removable) {
-      $("<button>", {type: "button", class: "clicky-secondary btn-small js-remove-item", title: "Take out of this bucket"})
+      $("<button>", {type: "button", class: "clicky-secondary btn-small js-remove-item", title: "Take it out"})
         .text("Remove").data("id", item.id).appendTo($li);
     }
     return $li;
+  }
+
+  function pressed($buttons, matches) {
+    $buttons.removeClass("selected").attr("aria-pressed", false).filter(matches).addClass("selected").attr("aria-pressed", true);
   }
 
   function showPanel() {
@@ -921,26 +1233,48 @@ $(function() {
       return;
     }
 
+    const holds = holdsThings(bucket);
     $("#bucket-path").text(path(bucket));
     if (!$("#bucket-label").is(":focus")) {
       $("#bucket-label").val(bucket.label);
     }
     $("#bucket-color").val(bucket.color);
-    $(".swatch").removeClass("selected").filter(`[data-color="${bucket.color}"]`).addClass("selected");
-    $("#container-icon-group").prop("hidden", !isContainer(bucket));
-    $(".icon-choice").removeClass("selected").attr("aria-pressed", false)
-      .filter(`[data-icon="${bucket.icon || DEFAULT_ICON}"]`).addClass("selected").attr("aria-pressed", true);
-    $(".style-pick[data-style]").removeClass("selected").attr("aria-pressed", false)
-      .filter(`[data-style="${bucket.style}"]`).addClass("selected").attr("aria-pressed", true);
+    pressed($(".swatch"), `[data-color="${bucket.color}"]`);
 
-    const children = childrenOf(bucket.id);
+    $("#room-fields").prop("hidden", bucket.kind !== "room");
+    pressed($(".tile-pick[data-wall]"), `[data-wall="${bucket.wall}"]`);
+    pressed($(".tile-pick[data-floor]"), `[data-floor="${bucket.floor}"]`);
+
+    const inside = childrenOf(bucket.id).filter(b => b.kind === "container");
+    $("#furniture-fields").prop("hidden", bucket.kind !== "furniture");
+    $("#bucket-storage").prop("checked", !!bucket.storage).prop("disabled", inside.length > 0)
+      .attr("title", inside.length ? "Take out the containers inside first" : "");
+    $("#style-group").prop("hidden", !holds);
+    pressed($(".style-pick[data-style]"), `[data-style="${bucket.style}"]`);
+
+    $("#container-icon-group").prop("hidden", bucket.kind !== "container");
+    pressed($(".icon-choice"), `[data-icon="${bucket.icon || DEFAULT_ICON}"]`);
+
+    $("#container-parent-group").prop("hidden", bucket.kind !== "container");
+    if (bucket.kind === "container") {
+      const own = [bucket.id, ...descendantIds(bucket.id)];
+      const places = data.buckets.filter(b => (b.kind === "container" || (b.kind === "furniture" && b.storage)) && !own.includes(b.id));
+      $("#container-parent").empty().append(places.map(b => $("<option>", {value: b.id}).text(path(b))
+        .prop("selected", b.id === bucket.parent_id)));
+    }
+
+    // Inside a room is its furniture. Inside furniture and containers are containers.
+    const children = bucket.kind === "room" ? childrenOf(bucket.id).filter(b => editing || holdsThings(b)) : inside;
+    $("#inside-group").prop("hidden", !holds);
+    $("#add-container").prop("hidden", bucket.kind === "room");
     $("#bucket-children").empty().append(children.length
       ? children.map(child => $("<li>").append(
           $("<a>", {href: "#", class: "js-select-bucket"}).text(child.label).data("id", child.id),
           $("<small>").text(editing ? "" : " " + itemCount(totalItems(child.id)))))
-      : $("<li class='empty-state'>").text(editing ? "Nothing yet. Draw inside it with Shift." : "Nothing inside it."));
+      : $("<li class='empty-state'>").text(bucket.kind === "room" ? "No furniture yet." : "Nothing inside it."));
 
-    if (editing) {
+    $("#items-group").prop("hidden", !holds);
+    if (editing || !holds) {
       return;
     }
     const items = itemsIn(bucket.id);
@@ -953,6 +1287,13 @@ $(function() {
       const from = item.bucket_id ? ` (in ${byId(item.bucket_id).label})` : "";
       $("<option>", {value: item.id}).text(item.title + from).appendTo($select);
     });
+  }
+
+  function edit(change) {
+    change(byId(selectedId));
+    changed();
+    render();
+    showPanel();
   }
 
   $("#bucket-label").on("input", function() {
@@ -969,49 +1310,65 @@ $(function() {
     }
   });
 
-  function setColor(color) {
-    byId(selectedId).color = color;
-    changed();
-    render();
-    showPanel();
-  }
-
   $("#bucket-color").on("input change", function() {
-    setColor($(this).val());
+    const color = $(this).val();
+    edit(b => b.color = color);
   });
 
   $(".swatch").on("click", function() {
-    setColor($(this).data("color"));
+    const color = $(this).data("color");
+    edit(b => b.color = color);
   });
 
-  // Only containers, buckets inside other buckets, pick an icon
+  $(".tile-pick[data-wall]").on("click", function() {
+    const wall = $(this).data("wall");
+    edit(b => b.wall = wall);
+  });
+
+  $(".tile-pick[data-floor]").on("click", function() {
+    const floor = $(this).data("floor");
+    edit(b => b.floor = floor);
+  });
+
+  $("#bucket-storage").on("change", function() {
+    const storage = this.checked;
+    edit(b => b.storage = storage);
+  });
+
+  // Only containers pick an icon
   $(".icon-choice").on("click", function() {
-    byId(selectedId).icon = $(this).data("icon");
-    changed();
-    render();
-    showPanel();
+    const icon = $(this).data("icon");
+    edit(b => b.icon = icon);
   });
 
   $(".style-pick[data-style]").on("click", function() {
-    byId(selectedId).style = $(this).data("style");
-    changed();
-    render();
-    showPanel();
+    const style = $(this).data("style");
+    edit(b => b.style = style);
+  });
+
+  $("#container-parent").on("change", function() {
+    const parentId = Number($(this).val());
+    edit(b => b.parent_id = parentId);
+  });
+
+  $("#add-container").on("click", function() {
+    addContainer(byId(selectedId));
   });
 
   $("#bucket-children").on("click", ".js-select-bucket", function(e) {
     e.preventDefault();
-    select($(this).data("id"));
-    if (!editing) {
+    const child = byId($(this).data("id"));
+    select(child.id);
+    if (!editing && holdsThings(child)) {
       const box = this.getBoundingClientRect();
-      openContainer(byId($(this).data("id")), {left: box.left - 8, top: box.top, right: box.left - 8});
+      openContainer(child, {left: box.left - 8, top: box.top, right: box.left - 8});
     }
   });
 
   $("#delete-bucket").on("click", deleteBucket);
 
   setEditing(editing);
-  if (byId(selectedId)) {
+  if (byId(selectedId) && byId(selectedId).kind !== "container") {
     const b = byId(selectedId);
     $(".rooms-scroll").scrollLeft(b.x * CELL - 40).scrollTop(b.y * CELL - 40);
   }
