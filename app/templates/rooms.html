@@ -45,7 +45,7 @@
     </div>
 
     <aside class="panel rooms-panel">
-        <p class="empty-state" id="edit-hint" hidden>Click a room or a piece of furniture to change it, or press Delete to remove it.</p>
+        <p class="empty-state" id="edit-hint" hidden>Click a room or a piece of furniture to change it. Press F to flip furniture, or Delete to remove what's picked.</p>
 
         <div id="rooms-overview">
             <h2>Not in a room</h2>
@@ -88,6 +88,9 @@
             <div class="form__group edit-only" id="furniture-fields" hidden>
                 <label class="holds-things"><input type="checkbox" id="bucket-storage"> Holds things</label>
                 <p class="form__hint">Furniture that holds things opens like a chest when it's clicked. Without, it's only for looks.</p>
+                <div class="form-actions">
+                    <button type="button" class="clicky-secondary btn-small" id="flip-furniture" title="Face the other way (F)" aria-pressed="false">Flip</button>
+                </div>
             </div>
 
             <div class="form__group edit-only" id="style-group">
@@ -146,7 +149,7 @@
         {# Editing: furniture to put in the rooms #}
         <div class="edit-only decor-palette" id="decor-palette">
             <h2>Furniture</h2>
-            <p class="form__hint">Pick a piece, then click in a room to put it there. Hold Shift to line it up with the dots, and Ctrl-click to put down another. Esc stops.</p>
+            <p class="form__hint">Pick a piece, then click in a room to put it there. Hold Shift to line it up with the dots, press F to flip it, and Ctrl-click to put down another. Esc stops.</p>
             {% for group, pieces in decor|groupby('group') %}
             <details {{ 'open' if loop.first }}>
                 <summary>{{ group|capitalize }}</summary>

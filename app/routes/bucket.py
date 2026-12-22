@@ -14,8 +14,8 @@ from app.utils.decor import CELL_PX, DECOR_SCALE
 bucket_bp = Blueprint('bucket', __name__)
 
 MAX_BUCKETS = 500
-BUCKET_FIELDS = ('label', 'kind', 'color', 'style', 'icon', 'sprite', 'storage', 'wall', 'floor', 'x', 'y', 'width', 'height',
-                 'parent_id')
+BUCKET_FIELDS = ('label', 'kind', 'color', 'style', 'icon', 'sprite', 'storage', 'flipped', 'wall', 'floor', 'x', 'y',
+                 'width', 'height', 'parent_id')
 TEXT_FIELDS = ('label', 'kind', 'color', 'style', 'icon', 'sprite')
 # What each kind of bucket can be inside: rooms are inside nothing, furniture stands in a room, and a
 # container is inside furniture that holds things, or inside another container
@@ -103,7 +103,8 @@ def save_layout():
         values = {name: entry.get(name) for name in BUCKET_FIELDS}
         for name in TEXT_FIELDS:
             values[name] = None if values[name] is None else str(values[name])
-        values['storage'] = values['storage'] is True
+        for name in ('storage', 'flipped'):
+            values[name] = values[name] is True
         form = BucketForm(formdata=None, data=values, meta={'csrf': False})
         if not form.validate():
             return layout_error(f"{values['label'] or 'A bucket'}: {form.first_error()}")
@@ -112,7 +113,7 @@ def save_layout():
         if form.kind.data == 'furniture':
             form.width.data, form.height.data = decor_size(form.sprite.data)
         else:
-            form.sprite.data, form.storage.data = None, False
+            form.sprite.data, form.storage.data, form.flipped.data = None, False, False
         if form.kind.data == 'container':
             form.x.data, form.y.data, form.width.data, form.height.data = 0, 0, 1, 1
         if form.x.data + form.width.data > columns or form.y.data + form.height.data > rows:

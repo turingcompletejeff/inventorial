@@ -178,6 +178,17 @@ class TestSaveLayout:
         room = Bucket.query.one()
         assert (room.kind, room.wall, room.floor, room.sprite, room.storage) == ('room', 0, 1, None, False)
 
+    def test_flip_furniture(self, inventory_client, db):
+        response = self.save(inventory_client, {'id': -1, **rect(flipped=True)}, {'id': -2, **furniture(flipped=True)},
+                             {'id': -3, **furniture(label='Desk')})
+        assert response.status_code == 200
+        room, fridge, desk = Bucket.query.order_by(Bucket.id).all()
+        assert (room.flipped, fridge.flipped, desk.flipped) == (False, True, False)  # only furniture flips
+        assert [b['flipped'] for b in response.json['buckets']] == [False, True, False]
+        fridge.flipped = False
+        self.save(inventory_client, room, fridge, desk)
+        assert not Bucket.query.filter_by(label='Fridge').one().flipped
+
     def test_decoration(self, inventory_client, db):
         self.save(inventory_client, {'id': -1, **rect()}, {'id': -2, **furniture(label='Plant', sprite=PLANT, storage=False)})
         plant = Bucket.query.filter_by(label='Plant').one()

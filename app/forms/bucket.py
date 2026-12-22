@@ -36,6 +36,7 @@ class BucketForm(FlaskForm):
     icon = StringField('Icon', filters=[strip])
     sprite = StringField('Picture', filters=[strip])
     storage = BooleanField('Holds things')
+    flipped = BooleanField('Flipped')
     wall = IntegerField('Wall', filters=[default(DEFAULT_WALL)], validators=[NumberRange(min=0, max=WALL_COUNT - 1)])
     floor = IntegerField('Floor', filters=[default(DEFAULT_FLOOR)], validators=[NumberRange(min=0, max=FLOOR_COUNT - 1)])
     # Furniture can stand between the grid's dots; everything else is on whole cells

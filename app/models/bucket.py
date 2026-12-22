@@ -40,6 +40,8 @@ class Bucket(db.Model):
     # (a dresser) or is only for looks (a plant)
     sprite = db.Column(db.String(200), nullable=True)
     storage = db.Column(db.Boolean, nullable=False, default=False, server_default=sa.false())
+    # Furniture: drawn mirrored, so a chair can face the other way
+    flipped = db.Column(db.Boolean, nullable=False, default=False, server_default=sa.false())
     # Rooms: the wall and floor, by their place in household_decor/walls_and_floors.png
     wall = db.Column(db.Integer, nullable=False, default=0, server_default='0')
     floor = db.Column(db.Integer, nullable=False, default=1, server_default='1')
@@ -79,7 +81,8 @@ class Bucket(db.Model):
 
     def to_dict(self):
         return {'id': self.id, 'label': self.label, 'kind': self.kind, 'color': self.color, 'style': self.style,
-                'icon': self.icon, 'sprite': self.sprite, 'storage': self.storage, 'wall': self.wall, 'floor': self.floor,
+                'icon': self.icon, 'sprite': self.sprite, 'storage': self.storage,
+                'flipped': self.flipped, 'wall': self.wall, 'floor': self.floor,
                 'x': whole(self.x), 'y': whole(self.y), 'width': self.width, 'height': self.height, 'parent_id': self.parent_id}
 
     @property

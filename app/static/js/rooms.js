@@ -42,7 +42,7 @@ $(function() {
   let selectedId = $canvas.data("selected") || null;
   let editing = $canvas.data("editing") === true;
   let drag = null;  // {type: "draw" | "move" | "resize" | "grid", ...}
-  let placing = null;  // the catalog piece picked to place, and where the mouse is: {piece, x, y}
+  let placing = null;  // the catalog piece picked to place, and where the mouse is: {piece, flipped, x, y}
 
   const ratio = window.devicePixelRatio || 1;
   const GRIP = 12;  // room in pixels past the grid for the grid's resize grip
@@ -362,7 +362,8 @@ $(function() {
     return {img: img, x: (rect.x + rect.width / 2) * CELL - w / 2, y: (rect.y + rect.height) * CELL - h, w: w, h: h};
   }
 
-  function drawSprite(g, sprite, rect, alpha) {
+  // Flipped, it's mirrored in place: the box around it stays the same
+  function drawSprite(g, sprite, rect, flipped, alpha) {
     const box = spriteBox(sprite, rect);
     if (!box) {
       return null;
@@ -371,6 +372,10 @@ $(function() {
     g.globalAlpha = alpha || 1;
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = "high";
+    if (flipped) {
+      g.translate(2 * box.x + box.w, 0);
+      g.scale(-1, 1);
+    }
     g.drawImage(box.img, DECOR_PADDING, DECOR_PADDING, box.img.width - 2 * DECOR_PADDING, box.img.height - 2 * DECOR_PADDING,
       box.x, box.y, box.w, box.h);
     g.restore();
@@ -431,7 +436,7 @@ $(function() {
 
     drawOrder(furniture()).forEach(piece => {
       const r = rectOf(piece);
-      const box = drawSprite(ctx, piece.sprite, r);
+      const box = drawSprite(ctx, piece.sprite, r, piece.flipped);
       if (box && piece.storage) {
         hits.push({x: box.x, y: box.y, w: box.w, h: box.h, bucket: piece});
         const count = totalItems(piece.id);
@@ -485,7 +490,7 @@ $(function() {
     if (placing && placing.x !== undefined) {
       const place = fitInRoom(placeRect(placing));
       const r = place ? {...placeRect(placing), x: place.x, y: place.y} : placeRect(placing);
-      drawSprite(ctx, placing.piece.sprite, r, 0.65);
+      drawSprite(ctx, placing.piece.sprite, r, placing.flipped, 0.65);
       ctx.strokeStyle = place ? "#1565c0" : "#c62828";
       ctx.lineWidth = 2;
       ctx.strokeRect(r.x * CELL + 1, r.y * CELL + 1, r.width * CELL - 2, r.height * CELL - 2);
@@ -982,6 +987,8 @@ $(function() {
     if ((e.key === "Delete" || e.key === "Backspace") && selectedId && editing) {
       e.preventDefault();
       deleteBucket();
+    } else if (e.key.toLowerCase() === "f" && editing && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      flip();
     } else if (e.key === "Escape" && !placing) {
       select(null);
     }
@@ -1001,11 +1008,22 @@ $(function() {
       stopPlacing();
       return;
     }
-    placing = {piece: pieceFor(sprite)};
+    placing = {piece: pieceFor(sprite), flipped: false};
     $(".decor-pick").removeClass("selected").attr("aria-pressed", false);
     $(this).addClass("selected").attr("aria-pressed", true);
     canvas.focus({preventScroll: true});
   });
+
+  // Mirror the piece being placed, or else the selected one, so it faces the other way
+  function flip() {
+    const bucket = byId(selectedId);
+    if (placing) {
+      placing.flipped = !placing.flipped;
+      render();
+    } else if (bucket && bucket.kind === "furniture") {
+      edit(b => b.flipped = !b.flipped);
+    }
+  }
 
   // A piece goes in the room it's clicked in. Ctrl-click places another of the same piece.
   function placeFurniture(rect, another) {
@@ -1020,7 +1038,7 @@ $(function() {
     const label = piece.label.charAt(0).toUpperCase() + piece.label.slice(1);
     const bucket = {
       id: nextNewId--, label: label, kind: "furniture", color: room.color, style: room.style, icon: null,
-      sprite: piece.sprite, storage: piece.storage, wall: 0, floor: 1, ...rect, parent_id: room.id,
+      sprite: piece.sprite, storage: piece.storage, flipped: placing.flipped, wall: 0, floor: 1, ...rect, parent_id: room.id,
     };
     data.buckets.push(bucket);
     if (!another) {
@@ -1053,7 +1071,7 @@ $(function() {
   function addRoom(rect) {
     const bucket = {
       id: nextNewId--, label: "New room", kind: "room", color: PALETTE[rooms().length % PALETTE.length],
-      style: "stone", icon: null, sprite: null, storage: false, wall: 0, floor: 1, ...rect, parent_id: null,
+      style: "stone", icon: null, sprite: null, storage: false, flipped: false, wall: 0, floor: 1, ...rect, parent_id: null,
     };
     data.buckets.push(bucket);
     changed();
@@ -1065,7 +1083,7 @@ $(function() {
   function addContainer(parent) {
     const bucket = {
       id: nextNewId--, label: "New container", kind: "container", color: parent.color, style: parent.style,
-      icon: DEFAULT_ICON, sprite: null, storage: false, wall: 0, floor: 1, x: 0, y: 0, width: 1, height: 1,
+      icon: DEFAULT_ICON, sprite: null, storage: false, flipped: false, wall: 0, floor: 1, x: 0, y: 0, width: 1, height: 1,
       parent_id: parent.id,
     };
     data.buckets.push(bucket);
@@ -1272,6 +1290,7 @@ $(function() {
 
     const inside = childrenOf(bucket.id).filter(b => b.kind === "container");
     $("#furniture-fields").prop("hidden", bucket.kind !== "furniture");
+    $("#flip-furniture").attr("aria-pressed", !!bucket.flipped);
     $("#bucket-storage").prop("checked", !!bucket.storage).prop("disabled", inside.length > 0)
       .attr("title", inside.length ? "Take out the containers inside first" : "");
     $("#style-group").prop("hidden", !holds);
@@ -1353,6 +1372,10 @@ $(function() {
   $(".tile-pick[data-floor]").on("click", function() {
     const floor = $(this).data("floor");
     edit(b => b.floor = floor);
+  });
+
+  $("#flip-furniture").on("click", function() {
+    edit(b => b.flipped = !b.flipped);
   });
 
   $("#bucket-storage").on("change", function() {

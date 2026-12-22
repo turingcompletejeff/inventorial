@@ -27,5 +27,5 @@ def test_listing_belongs_to_bucket(db):
     assert [item.title for item in kitchen.listings] == ['Toaster']
     assert Bucket.query.one().to_dict() == {
         'id': kitchen.id, 'label': 'Kitchen', 'kind': 'room', 'color': '#ffffff', 'style': 'stone', 'icon': None,
-        'sprite': None, 'storage': False, 'wall': 0, 'floor': 1, 'x': 0, 'y': 0, 'width': 10, 'height': 10,
+        'sprite': None, 'storage': False, 'flipped': False, 'wall': 0, 'floor': 1, 'x': 0, 'y': 0, 'width': 10, 'height': 10,
         'parent_id': None}
