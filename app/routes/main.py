@@ -7,7 +7,7 @@ main_bp = Blueprint('main', __name__)
 # Home page
 @main_bp.route('/')
 def index():
-    # Listings are the home page for anyone who can see them
+    # The rooms are the home page for anyone who can see them
     if current_user.is_authenticated and (current_user.has_role('inventory') or current_user.is_admin()):
-        return redirect(url_for('listing.list_listings'))
+        return redirect(url_for('bucket.rooms'))
     return render_template('index.html', current_page="home")

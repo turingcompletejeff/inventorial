@@ -14,8 +14,8 @@ class TestIndex:
     def test_admin_nav_hidden_from_regular_user(self, auth_client):
         assert b'href="/admin"' not in auth_client.get('/').data
 
-    def test_inventory_user_lands_on_listings(self, inventory_client):
-        assert inventory_client.get('/').location == '/listings'
+    def test_inventory_user_lands_on_rooms(self, inventory_client):
+        assert inventory_client.get('/').location == '/rooms'
 
 
 class TestLoginRequired:

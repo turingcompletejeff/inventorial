@@ -8,6 +8,10 @@
   align-items: flex-start;
 }
 
+.rooms-header {
+  justify-content: flex-end;
+}
+
 .rooms-grid {
   flex: 3 1 500px;
   min-width: 0;

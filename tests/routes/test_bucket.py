@@ -80,7 +80,9 @@ class TestRoomsPage:
         assert {'sprite': PLANT, 'label': 'potted monstera', 'group': 'electronics', 'width': 1, 'height': 1,
                 'storage': False} in decor
         assert all('walls_and_floors' not in piece['sprite'] for piece in decor)
-        assert 'href="/rooms"' in page
+        assert '<li class="selected"><a href="/rooms">home</a></li>' in page
+        assert '>rooms</a>' not in page
+        assert '<h1>Rooms</h1>' not in page
 
     def test_default_grid_grows_to_fit_the_rooms(self, inventory_client, db):
         assert b'data-columns="40" data-rows="25"' in inventory_client.get('/rooms').data

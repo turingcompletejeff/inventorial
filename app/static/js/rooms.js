@@ -1229,7 +1229,8 @@ $(function() {
   }
 
   function itemRow(item, removable) {
-    const $li = $("<li>", {"data-item": item.id, draggable: !editing});
+    // .attr(), because $("<li>", {draggable: ...}) would call jQuery UI's .draggable() instead
+    const $li = $("<li>", {"data-item": item.id}).attr("draggable", !editing);
     $("<a>", {href: `${listingUrl}/${item.id}`}).text(item.title).appendTo($li);
     $("<small>").text(` ${item.quantity} on hand`).appendTo($li);
     if (removable) {
@@ -1245,15 +1246,15 @@ $(function() {
 
   function showPanel() {
     const bucket = byId(selectedId);
+    const loose = itemsIn(null);
+    // Viewing with nothing selected, the panel only lists the items that aren't in a room yet
+    $(".rooms-panel").prop("hidden", !bucket && !editing && !loose.length);
     $("#rooms-overview").prop("hidden", !!bucket || editing);
     $("#bucket-editor").prop("hidden", !bucket);
     $("#edit-hint").prop("hidden", !!bucket || !editing);
 
     if (!bucket) {
-      const loose = itemsIn(null);
-      $("#unassigned-items").empty().append(loose.length
-        ? loose.map(item => itemRow(item, false))
-        : $("<li class='empty-state'>").text("Every item is in a room."));
+      $("#unassigned-items").empty().append(loose.map(item => itemRow(item, false)));
       return;
     }
 

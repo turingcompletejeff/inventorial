@@ -73,7 +73,7 @@ def rooms():
                          decor_scale=DECOR_SCALE,
                          wall_count=WALL_COUNT,
                          floor_count=FLOOR_COUNT,
-                         current_page='rooms')
+                         current_page='home')
 
 @bucket_bp.route('/rooms/layout', methods=['POST'])
 @login_required

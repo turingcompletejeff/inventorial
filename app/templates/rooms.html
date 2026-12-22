@@ -9,10 +9,7 @@
 
 {% block content %}
 <div id="rooms-page" class="{{ 'rooms-editing' if editing else 'rooms-viewing' }}">
-<div class="page-header listing-header">
-    <div>
-        <h1>Rooms</h1>
-    </div>
+<div class="page-header listing-header rooms-header">
     <div class="form-actions">
         <button type="button" class="clicky-primary view-only" id="edit-rooms">Edit rooms</button>
         <label class="grid-size edit-only" title="Grid size in dots. You can also drag the grid's bottom right corner.">
