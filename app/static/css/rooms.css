@@ -47,7 +47,13 @@
 }
 
 #rooms-canvas:focus {
+  outline: none;
+}
+
+/* Only for the keyboard. rooms.js focuses the canvas on a click, which browsers can still count as :focus-visible */
+#rooms-canvas:focus-visible:not(.mouse-focus) {
   outline: 2px solid var(--info);
+  outline-offset: -2px;  /* inside the edge, or .rooms-scroll cuts it off */
 }
 
 .rooms-panel {

@@ -795,6 +795,7 @@ $(function() {
       return;
     }
     e.preventDefault();
+    $canvas.addClass("mouse-focus");  // no focus outline, see rooms.css
     canvas.focus({preventScroll: true});
     const point = pointAt(e);
 
@@ -969,6 +970,13 @@ $(function() {
     });
     changed();
   }
+
+  $canvas.on("blur", function() {
+    // Switching to another browser tab or app also blurs, but the canvas gets the focus back afterwards
+    if (document.activeElement !== canvas) {
+      $canvas.removeClass("mouse-focus");
+    }
+  });
 
   $canvas.on("keydown", function(e) {
     if ((e.key === "Delete" || e.key === "Backspace") && selectedId && editing) {
