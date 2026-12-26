@@ -17,6 +17,21 @@ def test_status_stamps_dates_once(db):
     assert listing.sold_at is not None
 
 
+@pytest.mark.parametrize('on_hand, minimum, status, found', [
+    (1, 2, 'draft', True),
+    (0, 1, 'sold', True),
+    (2, 2, 'draft', False),  # at the min is enough
+    (9, 2, 'draft', False),
+    (0, None, 'draft', False),  # no min set
+    (0, 0, 'draft', False),
+    (0, 5, 'archived', False),
+])
+def test_below_min(db, on_hand, minimum, status, found):
+    db.session.add(Listing(title='Eggs', quantity_on_hand=on_hand, min_quantity=minimum, max_quantity=5, status=status))
+    db.session.commit()
+    assert Listing.below_min().count() == found
+
+
 def test_unknown_status_rejected(db):
     with pytest.raises(ValueError):
         Listing(title='Chair').set_status('gone')

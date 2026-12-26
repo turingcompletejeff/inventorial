@@ -24,11 +24,12 @@ PLACES = {'room': 'a room cannot be inside anything.', 'furniture': 'furniture m
           'container': 'a container must be inside furniture or another container.'}
 
 def rooms_data():
-    """Everything rooms.js draws: every bucket, and every item that isn't archived"""
+    """Everything rooms.js draws: every bucket, every item that isn't archived, and the ids of the items to restock"""
     items = Listing.query.filter(Listing.status != 'archived').order_by(Listing.title).all()
     return {
         'buckets': [b.to_dict() for b in Bucket.query.order_by(Bucket.id)],
         'items': [item_data(i) for i in items],
+        'restock': [id for id, in Listing.below_min().order_by(Listing.id).with_entities(Listing.id)],
     }
 
 def money(value):
@@ -37,7 +38,7 @@ def money(value):
 def item_data(item):
     """What rooms.js shows for an item: its slot, and the small window that opens when it's clicked"""
     return {'id': item.id, 'title': item.title, 'status': item.status, 'quantity': item.quantity_on_hand,
-            'max': item.max_quantity, 'bucket_id': item.bucket_id, 'icon': item.icon, 'condition': item.condition,
+            'min': item.min_quantity, 'max': item.max_quantity, 'bucket_id': item.bucket_id, 'icon': item.icon, 'condition': item.condition,
             'cost': money(item.cost), 'price': money(item.list_price or item.suggested_price),
             'photo': url_for('listing.listing_image', filename=item.images[0].filename) if item.images else None}
 

@@ -71,7 +71,7 @@ class TestRoomsPage:
         data = json.loads(page.split('<script id="rooms-data" type="application/json">')[1].split('</script>')[0])
         assert [b['label'] for b in data['buckets']] == ['Kitchen', 'Cabinet']
         assert data['items'] == [{'id': 1, 'title': 'Toaster', 'status': 'draft', 'quantity': 0,
-                                  'max': None, 'bucket_id': cabinet.id, 'icon': None, 'condition': None, 'cost': None,
+                                  'min': None, 'max': None, 'bucket_id': cabinet.id, 'icon': None, 'condition': None, 'cost': None,
                                   'price': None, 'photo': None}]
         assert f'data-selected="{cabinet.id}"' in page
         decor = json.loads(page.split('<script id="decor-data" type="application/json">')[1].split('</script>')[0])
@@ -83,6 +83,31 @@ class TestRoomsPage:
         assert '<li class="selected"><a href="/rooms">home</a></li>' in page
         assert '>rooms</a>' not in page
         assert '<h1>Rooms</h1>' not in page
+
+    def test_items_have_their_min_and_max(self, inventory_client, db):
+        # rooms.js hides the quantity of a single item only when neither is set
+        db.session.add(Listing(title='Eggs', quantity_on_hand=1, min_quantity=0, max_quantity=12))
+        db.session.commit()
+        page = inventory_client.get('/rooms').data.decode()
+        data = json.loads(page.split('<script id="rooms-data" type="application/json">')[1].split('</script>')[0])
+        assert [(i['quantity'], i['min'], i['max']) for i in data['items']] == [(1, 0, 12)]
+
+    def test_items_to_restock(self, inventory_client, db, cabinet):
+        db.session.add_all([Listing(title='Eggs', quantity_on_hand=1, min_quantity=6, bucket=cabinet),
+                            Listing(title='Milk', quantity_on_hand=2, min_quantity=2),
+                            Listing(title='Toaster')])
+        db.session.commit()
+        eggs = Listing.query.filter_by(title='Eggs').one()
+        page = inventory_client.get('/rooms').data.decode()
+        data = json.loads(page.split('<script id="rooms-data" type="application/json">')[1].split('</script>')[0])
+        assert data['restock'] == [eggs.id]
+        assert 'there are items to restock' in page
+        assert 'sliced_ui/ui_068.png' in page
+        # The page takes its data from these responses too
+        moved = inventory_client.post(f'/listings/{eggs.id}/bucket', data={'bucket_id': ''})
+        assert moved.json['restock'] == [eggs.id]
+        saved = inventory_client.post('/rooms/layout', json=layout(cabinet.parent, cabinet))
+        assert saved.json['restock'] == [eggs.id]
 
     def test_default_grid_grows_to_fit_the_rooms(self, inventory_client, db):
         assert b'data-columns="40" data-rows="25"' in inventory_client.get('/rooms').data

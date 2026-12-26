@@ -53,6 +53,12 @@ class Listing(db.Model):
                               order_by='(ListingSource.price.is_(None), ListingSource.price)')
     bucket = db.relationship('Bucket', back_populates='listings')
 
+    @staticmethod
+    def below_min():
+        """Query for items to restock: fewer on hand than their min. Never archived items, or ones without a min"""
+        return Listing.query.filter(Listing.min_quantity.isnot(None), Listing.quantity_on_hand < Listing.min_quantity,
+                                    Listing.status != 'archived')
+
     def set_status(self, status):
         """Change status, stamping listed_at / sold_at. Returns True if it changed."""
         if status not in LISTING_STATUSES:

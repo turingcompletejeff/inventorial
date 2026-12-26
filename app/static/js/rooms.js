@@ -17,6 +17,7 @@ $(function() {
   const EDGE = 8;  // art pixels at each side of a panel that keep their shape; the rest stretches
   const SLOT = 20;  // slot art is 20 x 20 art pixels
   const ICON = 32;  // container and item icons are 32 x 32
+  const RESTOCK = "sliced_ui/ui_068.png";  // an exclamation mark, by whatever has items below their min
   const SACK = "backpack.png";  // shows the items lying loose in a room
   const TILES = "household_decor/walls_and_floors.png";  // 32 x 32 tiles, 1 pixel apart
   const DECOR = "household_decor/";
@@ -158,6 +159,15 @@ $(function() {
 
   function totalItems(id) {
     return [id, ...descendantIds(id)].reduce((sum, bucketId) => sum + itemsIn(bucketId).length, 0);
+  }
+
+  // Items below their min. The server finds them for the page, and setQuantity keeps up with changes made here.
+  function needsRestock(item) {
+    return data.restock.includes(item.id);
+  }
+
+  function hasRestock(id) {
+    return [id, ...descendantIds(id)].some(bucketId => itemsIn(bucketId).some(needsRestock));
   }
 
   function itemCount(count) {
@@ -347,7 +357,11 @@ $(function() {
     g.font = "bold 14px 'Share Tech', sans-serif";
     g.textAlign = "left";
     g.textBaseline = "top";
-    shadowText(g, room.label.toUpperCase(), x + 15, y, "#ffffff", "#202020");
+    const label = room.label.toUpperCase();
+    shadowText(g, label, x + 15, y, "#ffffff", "#202020");
+    if (!editing && hasRestock(room.id)) {
+      drawRestock(g, x + 17 + g.measureText(label).width, y - 4, 22);
+    }
   }
 
   // ---------- Furniture ----------
@@ -394,6 +408,22 @@ $(function() {
     g.textBaseline = "middle";
     g.fillStyle = "#ffffff";
     g.fillText(text, x - w / 2, y + 8.5);
+  }
+
+  // The exclamation mark, with its top left corner at x, y. It's grey, so a light glow sets it off from what's behind it.
+  function drawRestock(g, x, y, height) {
+    const mark = image(RESTOCK);
+    if (mark) {
+      g.save();
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = "high";
+      g.shadowColor = "#ffffff";
+      g.shadowBlur = 5 * ratio;
+      for (let glow = 0; glow < 3; glow++) {  // one shadow is faint
+        g.drawImage(mark, x, y, height * mark.width / mark.height, height);
+      }
+      g.restore();
+    }
   }
 
   // ---------- Drawing ----------
@@ -443,6 +473,10 @@ $(function() {
         if (count && !editing) {
           drawBadge(ctx, String(count), box.x + box.w + 4, box.y - 4);
         }
+        if (!editing && hasRestock(piece.id)) {
+          // Floating above the piece, but not past the top of its room
+          drawRestock(ctx, box.x + box.w / 2 - 9, Math.max(box.y - 30, rectOf(byId(piece.parent_id)).y * CELL + 6), 26);
+        }
       }
     });
 
@@ -456,6 +490,9 @@ $(function() {
           const x = (r.x + r.width) * CELL - s - 6, y = (r.y + r.height) * CELL - s - 6;
           ctx.drawImage(sack, x, y, s, s);
           drawBadge(ctx, String(count), x + s + 2, y - 6);
+          if (itemsIn(room.id).some(needsRestock)) {
+            drawRestock(ctx, x + s / 2 - 9, y - 30, 26);
+          }
           hits.push({x: x, y: y, w: s, h: s, bucket: room, items: true});
         }
       });
@@ -656,6 +693,9 @@ $(function() {
       g.textAlign = "right";
       g.textBaseline = "bottom";
       shadowText(g, String(count), x + size - 2 * px, y + size - px / 2, "#ffffff", "#1a1a1a");
+    }
+    if (content.bucket ? hasRestock(content.bucket.id) : needsRestock(content.item)) {
+      drawRestock(g, x, y, 18);
     }
     if (content.bucket && content.bucket.id === selectedId) {
       highlight(g, x, y, size, size);
@@ -1167,7 +1207,7 @@ $(function() {
         // New buckets have their real ids now. They're saved in the order they're sent, so the
         // selected one is at the same place in the list.
         const index = data.buckets.findIndex(b => b.id === selectedId);
-        data = {buckets: response.buckets, items: response.items};
+        data = {buckets: response.buckets, items: response.items, restock: response.restock};
         columns = response.columns;
         rows = response.rows;
         selectedId = index >= 0 && data.buckets[index] ? data.buckets[index].id : null;
@@ -1188,7 +1228,7 @@ $(function() {
   function moveItem(itemId, bucketId) {
     $.post(`${listingUrl}/${itemId}/bucket`, {bucket_id: bucketId || ""})
       .done(response => {
-        data = {buckets: response.buckets, items: response.items};
+        data = {buckets: response.buckets, items: response.items, restock: response.restock};
         render();
         drawContainerWindow();
         showPanel();
@@ -1261,6 +1301,11 @@ $(function() {
       return;
     }
     item.quantity = quantity;
+    data.restock = data.restock.filter(other => other !== id);
+    if (item.min !== null && quantity < item.min) {
+      data.restock.push(id);
+    }
+    showRestockNote();
     showQuantity($(`.rooms-panel li[data-item="${id}"]`), item);
     if (!$itemWindow.prop("hidden") && $itemWindow.data("item") === id) {
       showItemDetails(item);
@@ -1288,6 +1333,7 @@ $(function() {
     $.post(`${listingUrl}/${id}/delete`)
       .done(() => {
         data.items = data.items.filter(item => item.id !== id);
+        data.restock = data.restock.filter(other => other !== id);
         if ($itemWindow.data("item") === id) {
           closeItem();
         }
@@ -1347,19 +1393,31 @@ $(function() {
       .append($("<img>", {src: artUrl + ITEM_BUTTONS[action], alt: ""}).attr("draggable", false));
   }
 
-  // "4 / 12", or "4" when the item has no max. The max is the level to order up to, so there can be
+  // "4 / 12", or "4" when the item has no max, or nothing for a single item with no min or max. The max is the level to order up to, so there can be
   // more than that on hand. The minus button stops at 0.
   function showQuantity($li, item) {
     const hasMax = item.max !== null;
-    $li.find(".item-quantity").text(hasMax ? `${item.quantity} / ${item.max}` : item.quantity)
+    const single = item.quantity === 1 && item.min === null && !hasMax;
+    $li.find(".item-quantity").text(single ? "" : hasMax ? `${item.quantity} / ${item.max}` : item.quantity)
       .attr("title", `${item.quantity} on hand` + (hasMax ? `, max ${item.max}` : ""));
     $li.find("[data-action=minus]").prop("disabled", item.quantity <= 0);
+    $li.find(".restock-mark").prop("hidden", !needsRestock(item));
+  }
+
+  function restockMark() {
+    return $("<img>", {src: artUrl + RESTOCK, alt: "needs restocking", title: "Below its min", class: "restock-mark"})
+      .attr("draggable", false);
+  }
+
+  function showRestockNote() {
+    $("#restock-note").prop("hidden", !data.restock.length);
   }
 
   function itemRow(item) {
     // .attr(), because $("<li>", {draggable: ...}) would call jQuery UI's .draggable() instead
     const $li = $("<li>", {"data-item": item.id}).attr("draggable", !editing);
     $("<a>", {href: `${listingUrl}/${item.id}`}).text(item.title).appendTo($li);
+    restockMark().appendTo($li);
     $("<small>", {class: "item-quantity"}).appendTo($li);
     $li.append(itemButton("plus", `Add one ${item.title}`), itemButton("minus", `Take away one ${item.title}`),
       itemButton("trash", `Remove or delete ${item.title}`));
@@ -1374,9 +1432,11 @@ $(function() {
   function showPanel() {
     const bucket = byId(selectedId);
     const loose = itemsIn(null);
-    // Viewing with nothing selected, the panel only lists the items that aren't in a room yet
-    $(".rooms-panel").prop("hidden", !bucket && !editing && !loose.length);
-    $("#rooms-overview").prop("hidden", !!bucket || editing);
+    // Viewing with nothing selected, the panel only lists the items that aren't in a room yet, and says
+    // when there are items to restock
+    showRestockNote();
+    $(".rooms-panel").prop("hidden", !bucket && !editing && !loose.length && !data.restock.length);
+    $("#rooms-overview").prop("hidden", !!bucket || editing || !loose.length);
     $("#bucket-editor").prop("hidden", !bucket);
     $("#edit-hint").prop("hidden", !!bucket || !editing);
 
@@ -1423,6 +1483,7 @@ $(function() {
     $("#bucket-children").empty().append(children.length
       ? children.map(child => $("<li>").append(
           $("<a>", {href: "#", class: "js-select-bucket"}).text(child.label).data("id", child.id),
+          !editing && hasRestock(child.id) ? restockMark().attr("title", "Has items below their min") : null,
           $("<small>").text(editing ? "" : " " + itemCount(totalItems(child.id)))))
       : $("<li class='empty-state'>").text(bucket.kind === "room" ? "No furniture yet." : "Nothing inside it."));
 

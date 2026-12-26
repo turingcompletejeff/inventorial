@@ -105,6 +105,26 @@
   overflow-wrap: anywhere;
 }
 
+/* The exclamation mark for items below their min: the line that explains it, and beside what needs restocking */
+.restock-note {
+  margin: 0 0 12px;
+  font-weight: bold;
+}
+
+.restock-note[hidden] {
+  display: none;
+}
+
+.restock-note img,
+.restock-mark {
+  height: 22px;
+  vertical-align: middle;
+}
+
+.restock-mark {
+  flex: none;
+}
+
 .bucket-list .item-quantity {
   white-space: nowrap;
 }
