@@ -101,6 +101,70 @@
   flex: 1;
 }
 
+.bucket-list li a {
+  overflow-wrap: anywhere;
+}
+
+.bucket-list .item-quantity {
+  white-space: nowrap;
+}
+
+/* Plus, minus and trash. The art is a whole button already, so the button around it is bare */
+.item-button {
+  flex: none;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.item-button img {
+  display: block;
+  width: 30px;
+}
+
+.item-button:hover:not(:disabled) {
+  filter: brightness(1.2);
+}
+
+.item-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.item-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.item-dialog {
+  box-sizing: border-box;
+  width: min(640px, 92vw);
+  padding: 20px 24px 24px;
+  background: var(--bg);
+  border: 3px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.item-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.item-dialog h2 {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
+.item-dialog p {
+  margin: 0 0 20px;
+  overflow-wrap: anywhere;
+}
+
+.item-dialog .form-actions {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
 .bucket-list .btn-small {
   height: 28px;
   padding: 0 10px;

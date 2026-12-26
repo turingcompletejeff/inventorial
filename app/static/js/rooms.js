@@ -672,20 +672,24 @@ $(function() {
   const $itemWindow = $("#item-window");
 
   function showItem(item, anchor) {
-    const bucket = byId(item.bucket_id);
     $("#item-title").text(item.title);
     $("#item-picture").empty().append(item.photo
       ? $("<img>", {src: item.photo, alt: ""})
       : item.icon ? $("<img>", {src: artUrl + "items/" + item.icon, alt: "", class: "pixelated"})
         : $("<span>").text(item.title.charAt(0).toUpperCase()));
+    showItemDetails(item);
+    $("#item-open").data("url", `${listingUrl}/${item.id}`);
+    $itemWindow.data("item", item.id).prop("hidden", false);
+    placeWindow($itemWindow, anchor);
+  }
+
+  function showItemDetails(item) {
+    const bucket = byId(item.bucket_id);
     const details = [["Status", item.status], ["Condition", item.condition], ["On hand", item.quantity],
       ["Cost", item.cost && "$" + item.cost], ["Price", item.price && "$" + item.price],
       ["In", bucket && path(bucket)]];
     $("#item-details").empty().append(details.filter(([, value]) => value !== null && value !== undefined && value !== "")
       .flatMap(([name, value]) => [$("<dt>").text(name), $("<dd>").text(value)]));
-    $("#item-open").data("url", `${listingUrl}/${item.id}`);
-    $itemWindow.prop("hidden", false);
-    placeWindow($itemWindow, anchor);
   }
 
   function closeItem() {
@@ -698,7 +702,7 @@ $(function() {
   });
 
   $(document).on("keydown", function(e) {
-    if (e.key !== "Escape") {
+    if (e.key !== "Escape" || trashDialog.open) {  // Escape closes the dialog by itself
       return;
     }
     if (placing) {
@@ -1223,8 +1227,97 @@ $(function() {
     }
   });
 
-  $("#bucket-items").on("click", ".js-remove-item", function() {
-    moveItem($(this).data("id"), null);
+  function itemById(id) {
+    return data.items.find(item => item.id === id);
+  }
+
+  // The number changes right away. The server's number is used once every click has been answered.
+  const waiting = {};  // clicks not answered yet, by item id
+
+  function changeQuantity(item, change) {
+    const id = item.id;
+    setQuantity(id, item.quantity + change);
+    waiting[id] = (waiting[id] || 0) + 1;
+    $.post(`${listingUrl}/${id}/quantity`, {change: change})
+      .always(() => waiting[id]--)
+      .done(response => {
+        if (!waiting[id]) {
+          setQuantity(id, response.quantity);
+        }
+      })
+      .fail(xhr => {
+        const known = xhr.responseJSON && xhr.responseJSON.quantity;
+        const now = itemById(id);
+        if (now) {
+          setQuantity(id, known !== undefined && !waiting[id] ? known : now.quantity - change);
+        }
+        addFlashMessage("danger", errorMessage(xhr));
+      });
+  }
+
+  function setQuantity(id, quantity) {
+    const item = itemById(id);
+    if (!item) {
+      return;
+    }
+    item.quantity = quantity;
+    showQuantity($(`.rooms-panel li[data-item="${id}"]`), item);
+    if (!$itemWindow.prop("hidden") && $itemWindow.data("item") === id) {
+      showItemDetails(item);
+    }
+    render();
+    drawContainerWindow();
+  }
+
+  // The trash button asks whether to delete the item, or only take it out of what it's in
+  const trashDialog = $("#trash-dialog")[0];
+  let trashId = null;
+
+  function askTrash(item) {
+    const bucket = byId(item.bucket_id);
+    trashId = item.id;
+    $("#trash-title").text(bucket ? `Remove or delete ${item.title}?` : `Delete ${item.title}?`);
+    $("#trash-text").text((bucket ? `It's in ${path(bucket)}. You can take it out and keep the item, or delete it completely. ` : "") +
+      "Deleting also deletes its photos and comparables, and can't be undone.");
+    $("#trash-remove").prop("hidden", !bucket).text(bucket && bucket.kind === "room" ? "Remove from room" : "Remove from container");
+    trashDialog.showModal();
+    $("#trash-cancel").trigger("focus");  // so a stray Enter doesn't delete anything
+  }
+
+  function deleteItem(id) {
+    $.post(`${listingUrl}/${id}/delete`)
+      .done(() => {
+        data.items = data.items.filter(item => item.id !== id);
+        if ($itemWindow.data("item") === id) {
+          closeItem();
+        }
+        render();
+        drawContainerWindow();
+        showPanel();
+      })
+      .fail(xhr => addFlashMessage("danger", errorMessage(xhr)));
+  }
+
+  $("#trash-remove").on("click", function() {
+    trashDialog.close();
+    moveItem(trashId, null);
+  });
+
+  $("#trash-delete").on("click", function() {
+    trashDialog.close();
+    deleteItem(trashId);
+  });
+
+  $("#trash-cancel").on("click", () => trashDialog.close());
+
+  $(".rooms-panel").on("click", ".item-button", function() {
+    const item = itemById(Number($(this).closest("li").attr("data-item")));
+    const action = $(this).data("action");
+    if (action === "trash") {
+      askTrash(item);
+    } else {
+      changeQuantity(item, action === "plus" ? 1 : -1);
+    }
   });
 
   $("#add-item").on("click", function() {
@@ -1246,15 +1339,31 @@ $(function() {
     showPanel();
   }
 
-  function itemRow(item, removable) {
+  // The art for the buttons on an item, in static/img/inventory-UI
+  const ITEM_BUTTONS = {plus: "sliced_ui/ui_201.png", minus: "sliced_ui/ui_202.png", trash: "sliced_ui/ui_203.png"};
+
+  function itemButton(action, label) {
+    return $("<button>", {type: "button", class: "item-button", title: label, "aria-label": label, "data-action": action})
+      .append($("<img>", {src: artUrl + ITEM_BUTTONS[action], alt: ""}).attr("draggable", false));
+  }
+
+  // "4 / 12", or "4" when the item has no max. The max is the level to order up to, so there can be
+  // more than that on hand. The minus button stops at 0.
+  function showQuantity($li, item) {
+    const hasMax = item.max !== null;
+    $li.find(".item-quantity").text(hasMax ? `${item.quantity} / ${item.max}` : item.quantity)
+      .attr("title", `${item.quantity} on hand` + (hasMax ? `, max ${item.max}` : ""));
+    $li.find("[data-action=minus]").prop("disabled", item.quantity <= 0);
+  }
+
+  function itemRow(item) {
     // .attr(), because $("<li>", {draggable: ...}) would call jQuery UI's .draggable() instead
     const $li = $("<li>", {"data-item": item.id}).attr("draggable", !editing);
     $("<a>", {href: `${listingUrl}/${item.id}`}).text(item.title).appendTo($li);
-    $("<small>").text(` ${item.quantity} on hand`).appendTo($li);
-    if (removable) {
-      $("<button>", {type: "button", class: "clicky-secondary btn-small js-remove-item", title: "Take it out"})
-        .text("Remove").data("id", item.id).appendTo($li);
-    }
+    $("<small>", {class: "item-quantity"}).appendTo($li);
+    $li.append(itemButton("plus", `Add one ${item.title}`), itemButton("minus", `Take away one ${item.title}`),
+      itemButton("trash", `Remove or delete ${item.title}`));
+    showQuantity($li, item);
     return $li;
   }
 
@@ -1272,7 +1381,7 @@ $(function() {
     $("#edit-hint").prop("hidden", !!bucket || !editing);
 
     if (!bucket) {
-      $("#unassigned-items").empty().append(loose.map(item => itemRow(item, false)));
+      $("#unassigned-items").empty().append(loose.map(itemRow));
       return;
     }
 
@@ -1323,7 +1432,7 @@ $(function() {
     }
     const items = itemsIn(bucket.id);
     $("#bucket-items").empty().append(items.length
-      ? items.map(item => itemRow(item, true))
+      ? items.map(itemRow)
       : $("<li class='empty-state'>").text("No items here yet. Drag one here or add it below."));
 
     const $select = $("#add-item-select").empty().append($("<option>", {value: ""}).text("add or move an item..."));

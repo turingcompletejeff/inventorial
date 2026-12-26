@@ -45,6 +45,10 @@ class TestAccess:
     def test_user_without_role_forbidden(self, auth_client, url):
         assert auth_client.get(url).status_code == 403
 
+    @pytest.mark.parametrize('url', ['/listings/1/quantity', '/listings/1/delete'])
+    def test_user_without_role_cannot_post(self, auth_client, url):
+        assert auth_client.post(url).status_code == 403
+
 
 class TestListings:
     def test_filter_and_archived_hidden(self, inventory_client, db, listing):
@@ -129,6 +133,60 @@ class TestListings:
 
         inventory_client.post(url + '/edit', data=form_data())
         assert listing.listings == []
+
+
+class TestQuantity:
+    def change(self, client, listing, change):
+        return client.post(f'/listings/{listing.id}/quantity', data={'change': change})
+
+    def test_up_and_down(self, inventory_client, listing):
+        assert self.change(inventory_client, listing, 1).json == {'success': True, 'quantity': 1}
+        assert self.change(inventory_client, listing, 1).json['quantity'] == 2
+        assert self.change(inventory_client, listing, -1).json['quantity'] == 1
+        assert listing.quantity_on_hand == 1
+
+    def test_stops_at_zero(self, inventory_client, listing):
+        response = self.change(inventory_client, listing, -1)
+        assert response.status_code == 400 and response.json['quantity'] == 0
+        assert listing.quantity_on_hand == 0
+
+    def test_can_go_over_the_max(self, inventory_client, db, listing):
+        listing.quantity_on_hand, listing.max_quantity = 5, 5
+        db.session.commit()
+        assert self.change(inventory_client, listing, 1).json['quantity'] == 6
+        assert self.change(inventory_client, listing, 1).json['quantity'] == 7
+        assert self.change(inventory_client, listing, -1).json['quantity'] == 6
+
+    def test_form_can_go_over_the_max(self, inventory_client, listing):
+        inventory_client.post(f'/listings/{listing.id}/edit', data=form_data(
+            quantity_on_hand='14', min_quantity='4', max_quantity='12'))
+        assert (listing.quantity_on_hand, listing.max_quantity) == (14, 12)
+
+    @pytest.mark.parametrize('change', ['', '0', '5', 'x'])
+    def test_only_by_one(self, inventory_client, listing, change):
+        assert self.change(inventory_client, listing, change).status_code == 400
+        assert listing.quantity_on_hand == 0
+
+    def test_missing_listing(self, inventory_client):
+        assert inventory_client.post('/listings/9/quantity', data={'change': 1}).status_code == 404
+
+
+class TestDelete:
+    def test_deletes_photos_and_comparables(self, inventory_client, app, db, listing):
+        path = os.path.join(app.config['LISTING_UPLOAD_FOLDER'], 'x.png')
+        open(path, 'wb').close()
+        listing.images.append(ListingImage(filename='x.png'))
+        listing.sources.append(ListingSource(title='Other chair', url='https://example.com/a'))
+        other = Listing(title='Lamp')
+        db.session.add(other)
+        db.session.commit()
+        assert inventory_client.post(f'/listings/{listing.id}/delete').json == {'success': True}
+        assert Listing.query.all() == [other]
+        assert ListingImage.query.count() == 0 and ListingSource.query.count() == 0
+        assert not os.path.exists(path)
+
+    def test_missing_listing(self, inventory_client):
+        assert inventory_client.post('/listings/9/delete').status_code == 404
 
 
 class TestSources:

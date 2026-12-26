@@ -71,7 +71,7 @@ class TestRoomsPage:
         data = json.loads(page.split('<script id="rooms-data" type="application/json">')[1].split('</script>')[0])
         assert [b['label'] for b in data['buckets']] == ['Kitchen', 'Cabinet']
         assert data['items'] == [{'id': 1, 'title': 'Toaster', 'status': 'draft', 'quantity': 0,
-                                  'bucket_id': cabinet.id, 'icon': None, 'condition': None, 'cost': None,
+                                  'max': None, 'bucket_id': cabinet.id, 'icon': None, 'condition': None, 'cost': None,
                                   'price': None, 'photo': None}]
         assert f'data-selected="{cabinet.id}"' in page
         decor = json.loads(page.split('<script id="decor-data" type="application/json">')[1].split('</script>')[0])

@@ -37,7 +37,7 @@ def money(value):
 def item_data(item):
     """What rooms.js shows for an item: its slot, and the small window that opens when it's clicked"""
     return {'id': item.id, 'title': item.title, 'status': item.status, 'quantity': item.quantity_on_hand,
-            'bucket_id': item.bucket_id, 'icon': item.icon, 'condition': item.condition,
+            'max': item.max_quantity, 'bucket_id': item.bucket_id, 'icon': item.icon, 'condition': item.condition,
             'cost': money(item.cost), 'price': money(item.list_price or item.suggested_price),
             'photo': url_for('listing.listing_image', filename=item.images[0].filename) if item.images else None}
 

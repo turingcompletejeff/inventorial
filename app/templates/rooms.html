@@ -187,6 +187,17 @@
     </div>
 </div>
 
+{# The trash button on an item: delete it, or only take it out of what it's in #}
+<dialog class="item-dialog" id="trash-dialog" aria-labelledby="trash-title">
+    <h2 id="trash-title"></h2>
+    <p id="trash-text"></p>
+    <div class="form-actions">
+        <button type="button" class="clicky-primary btn-small" id="trash-remove"></button>
+        <button type="button" class="clicky-danger btn-small" id="trash-delete">Delete completely</button>
+        <button type="button" class="clicky-secondary btn-small" id="trash-cancel">Cancel</button>
+    </div>
+</dialog>
+
 </div>
 
 <script id="rooms-data" type="application/json">{{ data|tojson }}</script>

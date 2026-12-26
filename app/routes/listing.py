@@ -8,6 +8,7 @@ import os
 import uuid
 from app import db
 from app.forms import ListingForm, ListingSourceForm
+from app.forms.listing import MAX_QUANTITY
 from app.models import Bucket, Listing, ListingImage, ListingSource, LISTING_STATUSES
 from app.utils import require_role, validate_image_file, delete_uploaded_images, paginate_query
 from app.utils.craigslist import CraigslistError, search_craigslist
@@ -108,6 +109,49 @@ def edit_listing(listing_id):
         return redirect(url_for('listing.view_listing', listing_id=listing.id))
 
     return render_template('edit_listing.html', form=form, listing=listing, current_page='listings')
+
+@listing_bp.route('/listings/<int:listing_id>/quantity', methods=['POST'])
+@login_required
+@require_role('inventory')
+def change_quantity(listing_id):
+    """Add one to the quantity on hand, or take one away, via AJAX. It stops at 0, but can go over
+    max_quantity, which is the level to order up to and not a limit"""
+    change = request.form.get('change', type=int)
+    if change not in (1, -1):
+        return jsonify({'success': False, 'error': 'The quantity can only go up or down by one'}), 400
+    # Locked, so quick clicks are each counted
+    listing = db.session.get(Listing, listing_id, with_for_update=True)
+    if not listing:
+        return jsonify({'success': False, 'error': 'Item not found'}), 404
+
+    quantity = listing.quantity_on_hand
+    error = None
+    if change < 0 and quantity <= 0:
+        error = f'There are no {listing.title} left to take away.'
+    elif change > 0 and quantity >= MAX_QUANTITY:
+        error = f'The quantity of {listing.title} cannot go any higher.'
+    if error:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': error, 'quantity': quantity}), 400
+
+    listing.quantity_on_hand = quantity + change
+    db.session.commit()
+    return jsonify({'success': True, 'quantity': quantity + change})
+
+@listing_bp.route('/listings/<int:listing_id>/delete', methods=['POST'])
+@login_required
+@require_role('inventory')
+def delete_listing(listing_id):
+    """Delete an item for good via AJAX, with its photos and comparables"""
+    listing = db.session.get(Listing, listing_id)
+    if not listing:
+        return jsonify({'success': False, 'error': 'Item not found'}), 404
+
+    filenames = [image.filename for image in listing.images]
+    db.session.delete(listing)
+    db.session.commit()
+    delete_uploaded_images(current_app.config['LISTING_UPLOAD_FOLDER'], filenames)
+    return jsonify({'success': True})
 
 LISTING_FIELDS = ('title', 'condition', 'category', 'measurements', 'description',
                   'cost', 'min_quantity', 'max_quantity', 'list_price', 'sold_price')
