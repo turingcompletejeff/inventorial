@@ -1409,8 +1409,10 @@ $(function() {
       .attr("draggable", false);
   }
 
+  // With something selected, the line is only about what's in it
   function showRestockNote() {
-    $("#restock-note").prop("hidden", !data.restock.length);
+    const bucket = byId(selectedId);
+    $("#restock-note").prop("hidden", bucket ? !hasRestock(bucket.id) : !data.restock.length);
   }
 
   function itemRow(item) {
@@ -1476,9 +1478,10 @@ $(function() {
         .prop("selected", b.id === bucket.parent_id)));
     }
 
-    // Inside a room is its furniture. Inside furniture and containers are containers.
+    // Inside a room is its furniture. Inside furniture and containers are containers, which are only
+    // listed when there are some, or to add one while editing.
     const children = bucket.kind === "room" ? childrenOf(bucket.id).filter(b => editing || holdsThings(b)) : inside;
-    $("#inside-group").prop("hidden", !holds);
+    $("#inside-group").prop("hidden", !holds || (!editing && bucket.kind !== "room" && !children.length));
     $("#add-container").prop("hidden", bucket.kind === "room");
     $("#bucket-children").empty().append(children.length
       ? children.map(child => $("<li>").append(
